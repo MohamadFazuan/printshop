@@ -220,6 +220,19 @@ git push origin v1.0.1
 
 The tag builds all three installers and attaches them to a GitHub Release automatically. 🚀
 
+**Website.** `site/` is plain HTML, deployed to Cloudflare Pages by `.github/workflows/site.yml`: a push to `main` that touches `site/` updates the live site, and a pull request gets a preview URL. `site/_headers` sets the CSP and other security headers, so keep scripts in `site/site.js` and styles in the CSS files (inline `<script>` and `style=""` are blocked). Preview locally with the same headers:
+
+```bash
+npx wrangler@4.168.0 pages dev site
+```
+
+One-time setup:
+
+1. In Cloudflare, create an API token (My Profile → API Tokens → Create Custom Token) with only **Account → Cloudflare Pages → Edit**.
+2. Create the project once: `npx wrangler@4.168.0 login`, then `npx wrangler@4.168.0 pages project create printshop --production-branch=main`.
+3. In GitHub → Settings → Secrets and variables → Actions, add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (shown in the Cloudflare dashboard sidebar or by `wrangler whoami`).
+4. After buying the domain: Pages project → Custom domains → add it. Then turn on DNSSEC, registrar lock and auto-renew on the domain.
+
 Regenerate the app icon after editing `build/make-icon.js`:
 
 ```bash

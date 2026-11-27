@@ -77,21 +77,6 @@
 <footer class="wrap colophon">
   <p><span class="ms">Printshop oleh OC Global Tech, Malaysia.</span><span class="en">Printshop by OC Global Tech, Malaysia.</span> <a href="index.html"><span class="ms">Laman utama</span><span class="en">Home</span></a> · <a href="privacy.html"><span class="ms">Privasi</span><span class="en">Privacy</span></a> · <a href="terms.html"><span class="ms">Terma</span><span class="en">Terms</span></a></p>
 </footer>
-<script>
-(function () {
-  var root = document.documentElement;
-  function setLang (l) {
-    root.classList.remove('lang-ms', 'lang-en');
-    root.classList.add('lang-' + l);
-    root.lang = l;
-    document.querySelectorAll('[data-set-lang]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.setLang === l)); });
-    try { localStorage.setItem('printshop-lang', l); } catch (e) {}
-  }
-  var saved = null;
-  try { saved = localStorage.getItem('printshop-lang'); } catch (e) {}
-  if (saved === 'en' || saved === 'ms') setLang(saved);
-  document.querySelectorAll('[data-set-lang]').forEach(function (b) { b.addEventListener('click', function () { setLang(b.dataset.setLang); }); });
-})();
-</script>
+<script src="site.js"></script>
 </body>
 </html>
