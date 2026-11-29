@@ -41,7 +41,7 @@
         <a class="btn btn--solid" href="#harga"><span class="ms">Lihat harga</span><span class="en">See pricing</span></a>
         <a class="btn" href="#aliran"><span class="ms">Lihat aliran kerja</span><span class="en">See the workflow</span></a>
       </div>
-      <p class="hero__note" style="margin-top: var(--space-md)"><span class="ms">macOS dan Windows. Imej dijana oleh Codex pada pelan ChatGPT anda sendiri.</span><span class="en">macOS and Windows. Artwork comes from Codex on your own ChatGPT plan.</span></p>
+      <p class="hero__note mt-md"><span class="ms">macOS dan Windows. Imej dijana oleh Codex pada pelan ChatGPT anda sendiri.</span><span class="en">macOS and Windows. Artwork comes from Codex on your own ChatGPT plan.</span></p>
     </div>
 
     <figure class="proof">
@@ -96,7 +96,7 @@
           <li>Bunting 2 × 5 ft</li>
           <li><span class="ms">Saiz sendiri</span><span class="en">Custom</span> mm · cm · in · ft · px</li>
         </ul>
-        <p class="hero__note" style="margin-top: var(--space-sm)"><span class="ms">65 saiz pratetap.</span><span class="en">65 size presets.</span></p>
+        <p class="hero__note mt-sm"><span class="ms">65 saiz pratetap.</span><span class="en">65 size presets.</span></p>
       </div>
     </section>
 
@@ -129,11 +129,11 @@
         <div class="dpi" role="img" aria-label="A4: about 128 DPI as rendered, 300 DPI after AI upscale">
           <div class="dpi__row">
             <p class="dpi__label"><span>A4 · <span class="ms">asal</span><span class="en">as rendered</span></span><span>~128 DPI</span></p>
-            <div class="dpi__bar"><div class="dpi__fill" style="width: 42.7%"></div><div class="dpi__mark" aria-hidden="true"></div></div>
+            <div class="dpi__bar"><div class="dpi__fill dpi__fill--native"></div><div class="dpi__mark" aria-hidden="true"></div></div>
           </div>
           <div class="dpi__row">
             <p class="dpi__label"><span>A4 · <span class="ms">besarkan AI</span><span class="en">AI upscale</span></span><span>300 DPI</span></p>
-            <div class="dpi__bar"><div class="dpi__fill dpi__fill--ai" style="width: 100%"></div></div>
+            <div class="dpi__bar"><div class="dpi__fill dpi__fill--ai"></div></div>
           </div>
           <p class="dpi__foot"><span class="ms">Had 4×. Banner besar jadi lebih baik, tapi untuk 4 × 10 kaki, guna sebagai konsep dan bina semula teks dalam perisian reka bentuk.</span><span class="en">Capped at 4×. Big banners improve, but at 4 × 10 ft treat it as a concept and rebuild the type in your design software.</span></p>
         </div>
@@ -339,52 +339,6 @@
   <p><span class="ms">Printshop 1.1 oleh OC Global Tech, Malaysia. Dibina dengan Electron, pdf-lib, sharp dan Real-ESRGAN. Imej dijana tertakluk kepada polisi penggunaan OpenAI.</span><span class="en">Printshop 1.1 by OC Global Tech, Malaysia. Built with Electron, pdf-lib, sharp and Real-ESRGAN. Generated artwork is subject to OpenAI's usage policies.</span> <a href="privacy.html"><span class="ms">Privasi</span><span class="en">Privacy</span></a> · <a href="terms.html"><span class="ms">Terma</span><span class="en">Terms</span></a> · <a href="https://github.com/MohamadFazuan/printshop">GitHub</a></p>
 </footer>
 
-<script>
-(function () {
-  var root = document.documentElement;
-  function setLang (l) {
-    root.classList.remove('lang-ms', 'lang-en');
-    root.classList.add('lang-' + l);
-    root.lang = l;
-    document.querySelectorAll('[data-set-lang]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.setLang === l)); });
-    try { localStorage.setItem('printshop-lang', l); } catch (e) {}
-  }
-  var saved = null;
-  try { saved = localStorage.getItem('printshop-lang'); } catch (e) {}
-  if (saved === 'en' || saved === 'ms') setLang(saved);
-  document.querySelectorAll('[data-set-lang]').forEach(function (b) { b.addEventListener('click', function () { setLang(b.dataset.setLang); }); });
-
-  var items = document.querySelectorAll('.reveal');
-  if (!('IntersectionObserver' in window)) { items.forEach(function (el) { el.classList.add('is-in'); }); return; }
-  var io = new IntersectionObserver(function (entries) {
-    entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); } });
-  }, { rootMargin: '0px 0px -10% 0px' });
-  items.forEach(function (el) { io.observe(el); });
-})();
-</script>
-<script>
-// Static hrefs point at v1.1.0 so buttons work offline/rate-limited; upgrade to newest release when the API answers.
-(function () {
-  if (!window.fetch) return;
-  var match = {
-    'mac-arm': function (n) { return /arm64\.dmg$/i.test(n); },
-    'mac-intel': function (n) { return /\.dmg$/i.test(n) && !/arm64/i.test(n); },
-    'win': function (n) { return /\.exe$/i.test(n) && !/blockmap/i.test(n); }
-  };
-  fetch('https://api.github.com/repos/MohamadFazuan/printshop/releases/latest')
-    .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (rel) {
-      if (!rel || !rel.assets) return;
-      document.querySelectorAll('[data-dl]').forEach(function (a) {
-        var test = match[a.dataset.dl];
-        var asset = rel.assets.filter(function (x) { return test(x.name); })[0];
-        if (asset) a.href = asset.browser_download_url;
-      });
-      var v = document.querySelector('[data-dl-version]');
-      if (v && rel.tag_name) v.textContent = rel.tag_name;
-    })
-    .catch(function () {});
-})();
-</script>
+<script src="site.js"></script>
 </body>
 </html>
