@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('printshop', {
   buyLicence: call('licence:buy'),
   reveal: call('shell:reveal'),
   copyDiagnostics: call('diagnostics:copy'),
+  report: call('support:report'),
   checkUpdate: call('update:check'),
   openUpdate: call('update:open')
 })

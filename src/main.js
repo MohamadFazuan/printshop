@@ -99,7 +99,7 @@ const {
   PT_PER_UNIT, UNITS, SIZE_PRESETS,
   EXPORT_FORMATS, COLOUR_SPACES, CMYK_CAPABLE,
   renderSizeFor, aspectFor, pngSize, sizeToPoints, buildPdf, slugify, today,
-  watermarkSvg, pixelCanvas, clip, classifyFailure, codexVersionCheck, CODEX_TESTED, isNewerVersion, generateInstruction, upscalePlan,
+  watermarkSvg, pixelCanvas, clip, classifyFailure, codexVersionCheck, CODEX_TESTED, isNewerVersion, releaseHighlights, supportMessage, generateInstruction, upscalePlan,
   stickerImageRect, stickerLayout, buildHeaderProof, headerPreview, HEADER_LAYOUTS
 } = require('./core')
 const {
@@ -1320,7 +1320,7 @@ handle('job:cancel', async ({ kind }) => {
 // A plain-text summary for support, copied to the clipboard here so the
 // renderer needs no clipboard access. Holds the licence id but not the email:
 // the id is enough to find the buyer, and the text gets pasted into chats.
-handle('diagnostics:copy', async () => {
+async function diagnosticsText () {
   const config = await readConfig()
   const found = await findCodex(config.codexPath)
   const login = found ? await codexStatus(found.bin) : null
@@ -1333,9 +1333,22 @@ handle('diagnostics:copy', async () => {
     `AI upscaler: ${(await findUpscaler()) ? 'installed' : 'missing'}`,
     `Last error: ${lastError ? `${lastError.at.toISOString()} · ${lastError.channel} · ${lastError.message}` : 'none this session'}`
   ]
-  const text = lines.join('\n')
+  return lines.join('\n')
+}
+
+handle('diagnostics:copy', async () => {
+  const text = await diagnosticsText()
   clipboard.writeText(text)
   return text
+})
+
+// Fixed destination, like licence:buy: the renderer picks bug or request,
+// never the URL or the text. The diagnostics go with it so the first reply
+// can be a fix instead of a question.
+handle('support:report', async ({ kind } = {}) => {
+  const text = supportMessage(kind === 'request' ? 'request' : 'bug', await diagnosticsText())
+  await shell.openExternal(`${WHATSAPP}?text=${encodeURIComponent(text)}`)
+  return true
 })
 
 // ---------------------------------------------------------------------------
@@ -1362,7 +1375,7 @@ handle('update:check', async () => {
     const release = await response.json()
     const tag = String(release.tag_name || '')
     return isNewerVersion(tag, app.getVersion())
-      ? { available: true, version: tag.replace(/^v/, ''), current: app.getVersion() }
+      ? { available: true, version: tag.replace(/^v/, ''), current: app.getVersion(), highlights: releaseHighlights(release.body) }
       : { available: false }
   } catch {
     // Offline is normal for a shop; say nothing.

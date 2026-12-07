@@ -280,6 +280,35 @@ function isNewerVersion (tag, current) {
   return Boolean(a && b && compareVersions(a, b) > 0)
 }
 
+// The "What's new" bullets from a release body, for the update notice. Only
+// lines under a "What's new" heading count, so the install instructions the
+// workflow appends never show up as a change. Plain text only, and capped:
+// the renderer sets it as textContent, never HTML.
+function releaseHighlights (body, max = 4) {
+  const lines = String(body || '').split(/\r?\n/)
+  const out = []
+  let inside = false
+  for (const line of lines) {
+    if (/^#+\s/.test(line)) { inside = /what'?s new|apa yang baru/i.test(line); continue }
+    if (!inside) continue
+    const bullet = line.match(/^\s*[-*]\s+(.+)/)
+    if (bullet) out.push(bullet[1].replace(/[*_`]/g, '').trim().slice(0, 140))
+    if (out.length >= max) break
+  }
+  return out
+}
+
+// The WhatsApp message a shop sends from Report a problem or Request a
+// feature. A bug carries the diagnostics so nobody has to ask for them; a
+// request only needs to say who is asking. Kept short enough for a wa.me link.
+function supportMessage (kind, diagnostics) {
+  const details = String(diagnostics || '').slice(0, 1500)
+  if (kind === 'request') {
+    return `Salam, saya ada cadangan untuk Printshop:\n\n(tulis di sini)\n\n---\n${details}`
+  }
+  return `Salam, ada masalah dengan Printshop:\n\n(apa yang berlaku, dan apa yang anda tekan sebelum itu)\n\n---\n${details}`
+}
+
 function classifyFailure (raw, { saved = 0, wanted = 0, timedOut = false } = {}) {
   const text = String(raw || '').toLowerCase()
   const partly = saved > 0 ? ` ${saved} of ${wanted} image${saved === 1 ? '' : 's'} was kept.` : ''
@@ -859,6 +888,8 @@ module.exports = {
   CODEX_TESTED,
   codexVersionCheck,
   isNewerVersion,
+  releaseHighlights,
+  supportMessage,
   generateInstruction,
   dpiAdvice,
   pngSize,

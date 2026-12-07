@@ -68,6 +68,24 @@ jobs:
       # An artifact needs a GitHub login and expires; the staff guide sends
       # people to a download page. Each runner appends its own installer to the
       # one release for this tag.
+      # release-notes.md holds this version's "What's new" list; the app shows
+      # its bullets in the update notice. Install steps follow it.
+      - name: Write release notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          cat release-notes.md > "$RUNNER_TEMP/body.md"
+          cat >> "$RUNNER_TEMP/body.md" <<'NOTES'
+
+          ## Install
+          Unsigned builds. macOS, first launch only: click Done, then
+          System Settings → Privacy & Security → Open Anyway.
+          Windows: More info → Run anyway.
+
+          Each machine also needs the Codex CLI installed and signed in to a
+          ChatGPT plan — see STAFF-GUIDE.md.
+          NOTES
+
       - name: Attach installer to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
@@ -75,10 +93,4 @@ jobs:
           files: ${{ matrix.glob }}
           fail_on_unmatched_files: true
           draft: false
-          body: |
-            Unsigned builds. macOS, first launch only: click Done, then
-            System Settings → Privacy & Security → Open Anyway.
-            Windows: More info → Run anyway.
-
-            Each machine also needs the Codex CLI installed and signed in to a
-            ChatGPT plan — see STAFF-GUIDE.md.
+          body_path: ${{ runner.temp }}/body.md

@@ -1323,6 +1323,18 @@ async function copyDiagnostics (button) {
 $('copyDiagnostics').addEventListener('click', () => copyDiagnostics($('copyDiagnostics')))
 $('copyJobDiagnostics').addEventListener('click', () => copyDiagnostics($('copyJobDiagnostics')))
 
+// Opens WhatsApp with the message and diagnostics already written.
+async function report (button, kind) {
+  const label = button.textContent
+  button.disabled = true
+  const result = await api.report({ kind })
+  button.textContent = result.ok ? 'Opening WhatsApp…' : 'Could not open WhatsApp'
+  setTimeout(() => { button.textContent = label; button.disabled = false }, 2000)
+}
+$('reportBug').addEventListener('click', () => report($('reportBug'), 'bug'))
+$('requestFeature').addEventListener('click', () => report($('requestFeature'), 'request'))
+$('reportJobBug').addEventListener('click', () => report($('reportJobBug'), 'bug'))
+
 // Cancel kills the running Codex or upscaler process in the main process.
 // Images already saved stay; the job's own handler reports the outcome.
 async function cancelJob (button, kind) {
@@ -1376,8 +1388,11 @@ $('browseFolder').addEventListener('click', async () => {
 async function checkForUpdate () {
   const result = await api.checkUpdate()
   if (!result.ok || !result.data.available) return
-  const { version, current } = result.data
+  const { version, current, highlights = [] } = result.data
   $('updateText').textContent = `Printshop ${version} is out (you have ${current}). Install it over this one; your licence and settings stay.`
+  const list = $('updateHighlights')
+  list.replaceChildren(...highlights.map((text) => Object.assign(document.createElement('li'), { textContent: text })))
+  list.hidden = !highlights.length
   $('updateBanner').hidden = false
 }
 $('updateDownload').addEventListener('click', () => api.openUpdate())

@@ -14,7 +14,7 @@ const {
   watermarkTiles, watermarkSvg, pixelCanvas, EXPORT_FORMATS, CMYK_CAPABLE,
   upscalePlan, stickerLayout, stickerImageRect
 } = require('../src/core')
-const { codexVersionCheck, CODEX_TESTED, isNewerVersion } = require('../src/core')
+const { codexVersionCheck, CODEX_TESTED, isNewerVersion, releaseHighlights, supportMessage } = require('../src/core')
 const cutline = require('../src/cutline')
 const { PDFName, PDFDict } = require('pdf-lib')
 
@@ -1066,3 +1066,18 @@ test('on Windows a Codex binary must live under the user profile or Program File
   console.log(`\n${tests.length - failed}/${tests.length} passed`)
   process.exit(failed ? 1 : 0)
 })()
+
+test('the update notice shows only the What\'s new bullets of a release', () => {
+  const body = "## What's new\n\n- Heart **cuts**\n* Simpler size\n\n## Install\n- Open Anyway"
+  assert.deepEqual(releaseHighlights(body), ['Heart cuts', 'Simpler size'])
+  assert.deepEqual(releaseHighlights('- no heading, nothing shown'), [])
+  assert.deepEqual(releaseHighlights(null), [])
+  assert.equal(releaseHighlights("## What's new\n" + '- x\n'.repeat(10)).length, 4)
+})
+
+test('a support message carries the diagnostics and stays link-sized', () => {
+  const bug = supportMessage('bug', 'Printshop 1.2.0')
+  assert.ok(bug.includes('masalah') && bug.endsWith('Printshop 1.2.0'))
+  assert.ok(supportMessage('request', 'd').includes('cadangan'))
+  assert.ok(supportMessage('bug', 'x'.repeat(5000)).length < 1700)
+})

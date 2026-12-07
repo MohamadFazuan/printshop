@@ -20,7 +20,10 @@
 
   <p id="codexWarning" class="banner" hidden></p>
   <div id="updateBanner" class="banner update" hidden>
-    <span id="updateText"></span>
+    <span class="update-body">
+      <span id="updateText"></span>
+      <ul id="updateHighlights" class="update-list" hidden></ul>
+    </span>
     <span class="btns">
       <button id="updateLater" class="ghost small">Later</button>
       <button id="updateDownload" class="small">Download</button>
@@ -143,6 +146,7 @@
     <p id="jobNote" class="banner warn" hidden></p>
     <div class="actions" id="retryRow" hidden>
       <output class="muted small">Nothing is lost — images already saved stay in the job folder.</output>
+      <button id="reportJobBug" class="ghost small">Report on WhatsApp</button>
       <button id="copyJobDiagnostics" class="ghost small">Copy diagnostics</button>
       <button id="retryJob" class="ghost small">Try again</button>
     </div>
@@ -273,8 +277,12 @@
       </div>
       <h3 class="small-head">Support</h3>
       <div class="licence-row">
-        <p class="small muted" id="diagnosticsNote">Something not working? Copy the diagnostics and paste them into WhatsApp with your question.</p>
-        <span class="btns"><button id="copyDiagnostics" class="ghost small">Copy diagnostics</button></span>
+        <p class="small muted" id="diagnosticsNote">Something not working, or want something added? Message us on WhatsApp: the app's version and last error go with it, nothing else.</p>
+        <span class="btns">
+          <button id="reportBug" class="ghost small">Report a problem</button>
+          <button id="requestFeature" class="ghost small">Request a feature</button>
+          <button id="copyDiagnostics" class="ghost small">Copy diagnostics</button>
+        </span>
       </div>
       <label class="radio small"><input type="checkbox" id="checkUpdates" checked> Tell me when a new version is out (asks GitHub once per start; sends nothing about you)</label>
     </section>
