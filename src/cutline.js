@@ -14,14 +14,19 @@
 
 const MM = 2.834645669
 
-const CUT_KINDS = ['none', 'contour', 'rect', 'rounded', 'circle']
+const CUT_KINDS = ['none', 'contour', 'rect', 'rounded', 'circle', 'heart', 'star', 'hexagon']
 const CUT_LABELS = {
   none: 'None',
   contour: 'Contour (die-cut)',
   rect: 'Rectangle',
   rounded: 'Rounded rectangle',
-  circle: 'Circle / oval'
+  circle: 'Circle / oval',
+  heart: 'Heart',
+  star: 'Star',
+  hexagon: 'Hexagon'
 }
+// Cuts whose shape leaves the corners of the frame unprinted.
+const FIGURE_CUTS = ['heart', 'star', 'hexagon']
 
 // Artwork runs this far past a shape cut, so a blade landing slightly off
 // still leaves colour at the edge instead of a white sliver.
@@ -79,10 +84,62 @@ function ellipsePath (cx, cy, rx, ry) {
   ]
 }
 
+// Stretches a closed outline so it touches all four edges of the box, the way
+// the oval fills a non-square frame.
+function fittedPolygon (pts, wPt, hPt) {
+  const xs = pts.map((p) => p[0])
+  const ys = pts.map((p) => p[1])
+  const minX = Math.min(...xs)
+  const minY = Math.min(...ys)
+  const sx = wPt / (Math.max(...xs) - minX)
+  const sy = hPt / (Math.max(...ys) - minY)
+  const path = pts.map(([x, y], i) => [i === 0 ? 'M' : 'L', round3((x - minX) * sx), round3((y - minY) * sy)])
+  path.push(['Z'])
+  return path
+}
+
+// The classic parametric heart, sampled finely enough to read as a curve to a blade.
+function heartPoints (steps = 160) {
+  const pts = []
+  for (let i = 0; i < steps; i++) {
+    const t = (i / steps) * 2 * Math.PI
+    pts.push([
+      16 * Math.sin(t) ** 3,
+      13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)
+    ])
+  }
+  return pts
+}
+
+// Five points, chunky enough (inner radius half the outer) that the arms
+// survive weeding.
+function starPoints (points = 5, inner = 0.5) {
+  const pts = []
+  for (let i = 0; i < points * 2; i++) {
+    const r = i % 2 ? inner : 1
+    const a = Math.PI / 2 + (i * Math.PI) / points
+    pts.push([r * Math.cos(a), r * Math.sin(a)])
+  }
+  return pts
+}
+
+// Flat top and bottom, points left and right.
+function hexagonPoints () {
+  const pts = []
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3
+    pts.push([Math.cos(a), Math.sin(a)])
+  }
+  return pts
+}
+
 function shapeCutPath (kind, wPt, hPt) {
   if (kind === 'rect') return roundedRectPath(0, 0, wPt, hPt, 0)
   if (kind === 'rounded') return roundedRectPath(0, 0, wPt, hPt, ROUNDED_RADIUS_PT)
   if (kind === 'circle') return ellipsePath(wPt / 2, hPt / 2, wPt / 2, hPt / 2)
+  if (kind === 'heart') return fittedPolygon(heartPoints(), wPt, hPt)
+  if (kind === 'star') return fittedPolygon(starPoints(), wPt, hPt)
+  if (kind === 'hexagon') return fittedPolygon(hexagonPoints(), wPt, hPt)
   throw new Error(`Not a shape cut: ${kind}`)
 }
 
@@ -596,6 +653,12 @@ function cutBrief (kind) {
       'Fill the whole frame edge to edge with the background colour or pattern, since the corners are trimmed away. Keep all text, faces and important detail inside the central circle, well clear of its edge.'
     ]
   }
+  if (FIGURE_CUTS.includes(kind)) {
+    return [
+      `This is a ${kind}-shaped sticker: the printer cuts it to a ${kind} that touches every edge of the frame.`,
+      `Fill the whole frame edge to edge with the background colour or pattern, since everything outside the ${kind} is trimmed away. Keep all text, faces and important detail in the middle of the frame, well inside the ${kind}${kind === 'star' ? ' — the star\'s arms are thin, so nothing important goes in them' : ''}.`
+    ]
+  }
   if (kind === 'rect' || kind === 'rounded') {
     return [
       `This is a ${kind === 'rounded' ? 'rounded-corner ' : ''}rectangular sticker.`,
@@ -609,6 +672,7 @@ module.exports = {
   MM,
   CUT_KINDS,
   CUT_LABELS,
+  FIGURE_CUTS,
   BLEED_PT,
   ROUNDED_RADIUS_PT,
   CONTOUR_OFFSETS_MM,

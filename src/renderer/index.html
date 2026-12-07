@@ -67,15 +67,15 @@
       <label class="field"><span>Unit</span><select id="customUnit"></select></label>
     </div>
 
+    <p class="readout small"><output id="pageReadout">—</output></p>
+
     <div class="row">
-      <label class="field grow"><span>DPI</span><input type="number" id="dpi" min="1" step="1" value="300"></label>
       <label class="field grow"><span>Variants</span>
         <select id="count">
           <option>1</option><option selected>2</option><option>3</option><option>4</option>
         </select>
       </label>
     </div>
-    <p class="readout small"><output id="pageReadout">—</output></p>
 
     <fieldset class="field">
       <span>Fit</span>
@@ -198,6 +198,11 @@
       <label class="radio"><input type="radio" name="format" value="jpeg"> JPEG</label>
       <label class="radio"><input type="radio" name="format" value="tiff"> TIFF</label>
     </fieldset>
+
+    <label class="field" id="dpiField">
+      <span>Image DPI</span>
+      <input type="number" id="dpi" min="1" step="1" value="300">
+    </label>
 
     <fieldset class="field">
       <span>Colour</span>

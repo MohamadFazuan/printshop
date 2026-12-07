@@ -599,6 +599,21 @@ test('shape cuts land on the trim edge', () => {
   assert.throws(() => cutline.shapeCutPath('contour', 10, 10), /Not a shape/)
 })
 
+test('heart, star and hexagon cuts fill the trim box and close', () => {
+  for (const kind of ['heart', 'star', 'hexagon']) {
+    const path = cutline.shapeCutPath(kind, 90, 60)
+    const pts = path.filter((c) => c[0] !== 'Z')
+    const xs = pts.map((c) => c[1])
+    const ys = pts.map((c) => c[2])
+    near(Math.min(...xs), 0); near(Math.max(...xs), 90)
+    near(Math.min(...ys), 0); near(Math.max(...ys), 60)
+    assert.equal(path[0][0], 'M')
+    assert.equal(path[path.length - 1][0], 'Z')
+    assert.ok(cutline.CUT_KINDS.includes(kind))
+    assert.ok(cutline.cutBrief(kind).join(' ').includes(kind))
+  }
+})
+
 test('sheets tile the most stickers and keep the margins', () => {
   const size = { w: 50, h: 50, unit: 'mm' }
   const cut = { bleedPt: cutline.BLEED_PT, sheet: 'a4' }

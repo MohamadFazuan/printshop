@@ -238,6 +238,9 @@ function refreshExportOptions () {
   if (!cmykOk && colour === 'cmyk') document.querySelector('input[name="colour"][value="rgb"]').checked = true
 
   $('watermarkField').hidden = picked('watermark') !== 'on'
+  // A PDF carries the image at whatever resolution it has; only raster files
+  // are resampled to a pixel size, so only they need a DPI.
+  $('dpiField').hidden = format === 'pdf'
 
   $('resolutionField').hidden = !upscaleAvailable
   const aiNote = $('upscaleNote')
@@ -432,13 +435,15 @@ function refresh () {
   // What counts as enough resolution depends on the size — a bunting read from
   // across a room does not need what a flyer in the hand needs.
   const verdict = advice.good
-    ? 'fine for print'
+    ? 'sharp in print'
     : advice.ok
-      ? `usable — ${advice.note}, ${advice.want} DPI would be ideal`
-      : `too low — ${advice.note} still wants ${advice.warn}+ DPI`
+      ? 'good for print'
+      : upscaleAvailable
+        ? 'soft at this size — choose AI upscale when exporting'
+        : 'will print soft at this size'
 
-  readout.textContent =
-    `${shown} ${size.unit} · ${Math.round(wPt)} × ${Math.round(hPt)} pt · ${dpi} DPI · ${verdict}`
+  readout.textContent = `${shown} ${size.unit} · ${verdict}`
+  readout.title = `About ${dpi} DPI as generated; ${advice.note} wants ${advice.want} DPI`
   readout.className = advice.ok ? 'muted' : 'warn'
 
   // The brief asks for the page's proportions; the model does not always
