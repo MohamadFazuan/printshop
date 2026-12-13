@@ -12,7 +12,8 @@ let promptBeforeCodex = null
 let codexFound = null
 let codexLoggedIn = false
 let upscaleAvailable = false
-let exporting = false
+// 'export' or 'print' while one is running; upscale progress goes to its button.
+let outputBusy = null
 let references = []
 let licence = null
 const MAX_REFERENCES = 4
@@ -132,7 +133,7 @@ function refreshCut () {
     note.hidden = true
   } else {
     note.textContent = cut.kind === 'contour'
-      ? `Codex draws the design on plain white; export traces its outline with a ${cut.offsetMm} mm white border. ` +
+      ? `The cut follows the outline of the artwork, ${cut.offsetMm} mm out, on white or any plain background colour; each design on a sheet gets its own cut. ` +
         'The cut is a CutContour spot-colour line in the PDF, which cutter software reads.'
       : 'Artwork runs 2 mm past the cut (bleed), so a blade landing slightly off leaves no white edge. ' +
         'The cut is a CutContour spot-colour line in the PDF.'
@@ -183,13 +184,18 @@ async function updateCutPreview () {
     el('path', { d: p.d, class: 'cut' })
   )
   const bits = ['Magenta = cut line', 'dashed = trim edge']
-  if (p.pieces > 1) bits.push(`${p.pieces} separate pieces`)
+  if (p.pieces > 1 && !p.sheet?.designs) bits.push(`${p.pieces} separate pieces`)
   if (p.shrunk) bits.push(`artwork shrunk ${p.shrunk}% so the border fits inside the sticker`)
   if (cut.sheet !== 'single') {
     const sheet = catalog.sheets.find((s) => s.id === cut.sheet)?.label.replace(' sheet', '')
-    bits.push(p.sheet?.pattern === 'staggered'
-      ? `${p.count} per ${sheet} sheet (${p.rows} staggered rows)`
-      : `${p.count} per ${sheet} sheet (${p.cols} × ${p.rows})`)
+    if (p.sheet?.designs) {
+      const scale = Math.round(p.sheet.scale * 100)
+      bits.push(`${p.count} designs sorted onto the ${sheet} sheet` + (scale < 100 ? ` at ${scale}% of their size to fit` : ' at full size'))
+    } else {
+      bits.push(p.sheet?.pattern === 'staggered'
+        ? `${p.count} per ${sheet} sheet (${p.rows} staggered rows)`
+        : `${p.count} per ${sheet} sheet (${p.cols} × ${p.rows})`)
+    }
     if (cut.marks) bits.push(`4 cutting marks, ${cut.markInsetMm} mm from the edge`)
     if (p.sheet?.headerMissing) bits.push('shop header is empty — fill it in Settings')
   }
@@ -220,6 +226,15 @@ function drawSheetPreview (p, el) {
   defs.append(sym)
   svg.append(defs, el('rect', { x: 0, y: 0, width: s.pageW, height: s.pageH, class: 'paper' }))
   for (const c of s.cells) svg.append(el('use', { href: '#sheetCell', x: c.x, y: c.y, width: s.cellW, height: s.cellH }))
+  // A generated sheet of several designs: each shows its own crop and cut.
+  ;(s.designs || []).forEach((d, i) => {
+    const clip = el('clipPath', { id: `sheetDesign${i}` })
+    clip.append(el('rect', { x: d.clip.x, y: d.clip.y, width: d.clip.w, height: d.clip.h }))
+    defs.append(clip)
+    const group = el('g', { 'clip-path': `url(#sheetDesign${i})` })
+    group.append(el('image', { href: lastJob.urls[selectedIndex], x: d.image.x, y: d.image.y, width: d.image.w, height: d.image.h, preserveAspectRatio: 'none' }))
+    svg.append(group, el('path', { d: d.d, fill: 'none', stroke: '#e0007a', 'stroke-width': 1 }))
+  })
   if (s.header) svg.append(el('rect', { x: s.header.x, y: s.header.y, width: s.header.w, height: s.header.h, class: 'header-box' }))
   if (s.marks) svg.append(el('path', { d: s.marks, class: 'mark' }))
   svg.toggleAttribute('hidden', false)
@@ -593,6 +608,72 @@ function refreshHeaderFont () {
 }
 
 // ---------------------------------------------------------------------------
+// Image loading. A picture shows a shimmer in the shape it will have until it
+// has decoded, then fades in, so nothing pops in half-drawn and the grid does
+// not jump. Reduced motion turns the shimmer and fade off (style.css).
+// ---------------------------------------------------------------------------
+
+function pageRatio () {
+  const { wPt, hPt } = pointsOf(currentSize())
+  return wPt > 0 && hPt > 0 ? `${wPt} / ${hPt}` : '1 / 1'
+}
+
+// holder: the element that shimmers; img: inside it. natural: once loaded,
+// size the holder to the picture's own shape rather than the guess.
+function loadInto (holder, img, url, { natural = false } = {}) {
+  holder.classList.add('loading')
+  holder.classList.remove('loaded', 'failed')
+  img.decoding = 'async'
+  img.onload = () => {
+    // decode() resolves once the picture can paint without a half-drawn frame.
+    const ready = img.decode ? img.decode().catch(() => {}) : Promise.resolve()
+    ready.then(() => {
+      if (img.src !== url && img.getAttribute('src') !== url) return
+      if (natural && img.naturalWidth) holder.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`
+      holder.classList.remove('loading')
+      holder.classList.add('loaded')
+    })
+  }
+  img.onerror = () => {
+    if (img.getAttribute('src') !== url) return
+    holder.classList.remove('loading')
+    holder.classList.add('failed')
+  }
+  img.src = url
+}
+
+// While Codex draws: one placeholder per variant, in the page's shape, each
+// replaced by the real picture as soon as it is fully written.
+function startLiveGrid (total) {
+  const grid = $('liveGrid')
+  const ratio = pageRatio()
+  grid.replaceChildren(...Array.from({ length: total }, (_, i) => {
+    const tile = document.createElement('div')
+    tile.className = 'live-tile loading'
+    tile.style.aspectRatio = ratio
+    tile.dataset.label = `Variant ${i + 1}`
+    tile.title = `Variant ${i + 1} — drawing`
+    return tile
+  }))
+  grid.hidden = false
+}
+
+function fillLiveGrid (urls = []) {
+  const grid = $('liveGrid')
+  if (grid.hidden) return
+  urls.forEach((url, i) => {
+    const tile = grid.children[i]
+    if (!tile || tile.dataset.url === url) return
+    tile.dataset.url = url
+    tile.title = `Variant ${i + 1} — saved`
+    const img = document.createElement('img')
+    img.alt = `Variant ${i + 1}`
+    tile.replaceChildren(img)
+    loadInto(tile, img, url, { natural: true })
+  })
+}
+
+// ---------------------------------------------------------------------------
 // Progress. Percentage comes from images actually written; the clock keeps
 // running between events so a quiet stretch never looks like a freeze.
 // ---------------------------------------------------------------------------
@@ -648,6 +729,7 @@ function startProgress (total) {
   $('progressCard').hidden = false
   $('progressCard').scrollIntoView({ behavior: 'smooth', block: 'end' })
   paintProgress('starting')
+  startLiveGrid(total)
   clearInterval(jobTimer)
   jobTimer = setInterval(() => paintProgress(), 1000)
 }
@@ -655,6 +737,9 @@ function startProgress (total) {
 function stopProgress (title) {
   clearInterval(jobTimer)
   jobTimer = null
+  // The results grid takes over from here, or the job ended with nothing to show.
+  $('liveGrid').hidden = true
+  $('liveGrid').replaceChildren()
   $('cancelJob').hidden = true
   $('progressTitle').textContent = title
   paintProgress()
@@ -669,15 +754,20 @@ api.onProgress((event) => {
     hide($('jobNote'))
     appendLog(`Codex CLI · ${event.total} × ${event.renderSize}${event.reference ? ` · reference: ${event.reference}` : ''}`)
   } else if (event.phase === 'upscale') {
-    if (exporting) {
-      $('saveExport').textContent = `Upscaling… ${Math.floor(event.percent || 0)}%`
-      $('cancelExport').hidden = false
+    if (outputBusy) {
+      $(outputBusy === 'print' ? 'printJob' : 'saveExport').textContent = `Upscaling… ${Math.floor(event.percent || 0)}%`
+      if ($('cancelExport').hidden) {
+        $('cancelExport').disabled = false
+        $('cancelExport').textContent = 'Cancel'
+        $('cancelExport').hidden = false
+      }
     }
   } else if (event.phase === 'log') {
     appendLog(event.text)
   } else if (event.phase === 'image') {
+    if (event.done !== jobDone) appendLog(`Image ${event.done} of ${event.total} written`)
     jobDone = event.done
-    appendLog(`Image ${event.done} of ${event.total} written`)
+    fillLiveGrid(event.urls)
     paintProgress()
   } else if (event.phase === 'retry') {
     // Silence here reads as a hang, and a retry is the most common reason the
@@ -786,9 +876,11 @@ function renderGrid (job) {
     button.className = 'thumb'
     button.type = 'button'
     const img = document.createElement('img')
-    img.src = job.urls[index]
     img.alt = `Variant ${index + 1}`
+    const dim = job.dims?.[index]
+    button.style.aspectRatio = dim?.width ? `${dim.width} / ${dim.height}` : pageRatio()
     button.append(img)
+    loadInto(button, img, job.urls[index])
 
     button.addEventListener('click', () => {
       selectedFile = file
@@ -796,7 +888,8 @@ function renderGrid (job) {
       for (const node of grid.querySelectorAll('.thumb')) node.classList.remove('selected')
       button.classList.add('selected')
       $('selectedLabel').textContent = `Selected variant ${index + 1}${measuredFor(job, index)}`
-      $('saveExport').disabled = false
+      $('saveExport').disabled = Boolean(outputBusy)
+      $('printJob').disabled = Boolean(outputBusy)
       // Variants differ in shape, so the warning belongs to the one picked.
       refresh()
       updateCutPreview()
@@ -841,6 +934,7 @@ function renderGrid (job) {
   $('selectedLabel').textContent =
     `${job.files.length} image${job.files.length > 1 ? 's' : ''} saved${measuredFor(job, 0)} — click one`
   $('saveExport').disabled = true
+  $('printJob').disabled = true
   updateCutPreview()
 }
 
@@ -856,8 +950,8 @@ function openLightbox (index) {
 
   const dim = lastJob.dims?.[index]
   const many = lastJob.files.length
-  $('lightboxImg').src = lastJob.urls[index]
   $('lightboxImg').alt = `Variant ${index + 1}`
+  loadInto($('lightboxStage'), $('lightboxImg'), lastJob.urls[index])
   $('lightboxCaption').textContent =
     `Variant ${index + 1} of ${many}` +
     `${dim?.width ? ` · ${dim.width} × ${dim.height} px` : ''}` +
@@ -886,7 +980,8 @@ async function saveExport () {
   button.disabled = true
   const upscale = upscaleAvailable && picked('resolution') === 'ai'
   button.textContent = 'Exporting…'
-  exporting = true
+  outputBusy = 'export'
+  $('printJob').disabled = true
   hide($('pdfError'))
 
   try {
@@ -911,9 +1006,45 @@ async function saveExport () {
     $('savedCard').hidden = false
     $('savedCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   } catch { /* message already rendered */ } finally {
-    exporting = false
+    outputBusy = null
     button.disabled = false
     button.textContent = 'Export'
+    $('printJob').disabled = false
+    $('cancelExport').hidden = true
+  }
+}
+
+// Print: the PDF Export would make, with the layout, marks and header chosen
+// here, sent to the system print dialog at its true size. Always RGB, and the
+// cut line is left off the paper. Nothing is saved.
+async function printSelected () {
+  if (!selectedFile) return
+  const button = $('printJob')
+  button.disabled = true
+  $('saveExport').disabled = true
+  button.textContent = 'Preparing…'
+  outputBusy = 'print'
+  hide($('pdfError'))
+  $('printNote').hidden = true
+
+  try {
+    const { printed } = unwrap(await api.printJob({
+      file: selectedFile,
+      size: currentSize(),
+      fitMode: fitMode(),
+      watermark: watermark(),
+      upscale: upscaleAvailable && picked('resolution') === 'ai',
+      cut: cutOptions()
+    }), $('pdfError'))
+    if (printed) {
+      $('printNote').textContent = 'Sent to the printer. Print at 100% (no "fit to page") or the cutting marks will not line up.'
+      $('printNote').hidden = false
+    }
+  } catch { /* message already rendered */ } finally {
+    outputBusy = null
+    button.disabled = false
+    button.textContent = 'Print…'
+    $('saveExport').disabled = false
     $('cancelExport').hidden = true
   }
 }
@@ -1197,8 +1328,8 @@ function renderReferences () {
     // Name and size ride on the tooltip — the pane is too narrow for a row each.
     item.title = `${ref.name}\n${ref.width} × ${ref.height} px · ${size}`
     const thumb = document.createElement('img')
-    thumb.src = ref.url
     thumb.alt = `Reference ${index + 1}: ${ref.name}`
+    loadInto(item, thumb, ref.url)
     const remove = document.createElement('button')
     remove.className = 'remove'
     remove.type = 'button'
@@ -1309,6 +1440,7 @@ document.addEventListener('paste', (event) => {
 
 $('generate').addEventListener('click', generate)
 $('saveExport').addEventListener('click', saveExport)
+$('printJob').addEventListener('click', printSelected)
 
 // Copies a support summary (versions, Codex state, last error) to the
 // clipboard in the main process, then says so on the button for a moment.
@@ -1385,18 +1517,62 @@ $('browseFolder').addEventListener('click', async () => {
   if (folder) $('outputDir').value = folder
 })
 
-async function checkForUpdate () {
-  const result = await api.checkUpdate()
-  if (!result.ok || !result.data.available) return
+// Update notice. Checked at start and every 6 hours, since shop computers stay
+// on all day. Later hides the banner for this version until the next start;
+// the dot on Settings and the Updates row stay until it is installed.
+const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000
+let bannerDismissed = ''
+
+function showUpdateState ({ available, version, current, unreachable }, manual) {
+  $('updateDot').hidden = !available
+  $('openSettings').setAttribute('aria-label', available ? `Settings — Printshop ${version} is available` : 'Settings')
+  $('updateDownloadSettings').hidden = !available
+  const state = $('updateState')
+  if (available) {
+    state.textContent = `Printshop ${version} is out. You have ${current}.`
+  } else if (manual) {
+    state.textContent = unreachable
+      ? `Could not reach GitHub to check. You have Printshop ${current || ''}. Check the internet connection and try again.`
+      : `You have the latest version, Printshop ${current}.`
+  } else if (current) {
+    state.textContent = `You have Printshop ${current}.`
+  }
+}
+
+async function checkForUpdate ({ manual = false } = {}) {
+  const result = await api.checkUpdate({ manual })
+  if (!result.ok) {
+    if (manual) $('updateState').textContent = 'The check did not finish. Try again in a moment.'
+    return
+  }
+  showUpdateState(result.data, manual)
+  if (!result.data.available) return
   const { version, current, highlights = [] } = result.data
+  if (bannerDismissed === version) return
   $('updateText').textContent = `Printshop ${version} is out (you have ${current}). Install it over this one; your licence and settings stay.`
   const list = $('updateHighlights')
   list.replaceChildren(...highlights.map((text) => Object.assign(document.createElement('li'), { textContent: text })))
   list.hidden = !highlights.length
+  $('updateBanner').dataset.version = version
   $('updateBanner').hidden = false
 }
 $('updateDownload').addEventListener('click', () => api.openUpdate())
-$('updateLater').addEventListener('click', () => { $('updateBanner').hidden = true })
+$('updateDownloadSettings').addEventListener('click', () => api.openUpdate())
+$('updateLater').addEventListener('click', () => {
+  bannerDismissed = $('updateBanner').dataset.version || ''
+  $('updateBanner').hidden = true
+})
+$('checkUpdateNow').addEventListener('click', async () => {
+  const button = $('checkUpdateNow')
+  button.disabled = true
+  button.textContent = 'Checking…'
+  try {
+    await checkForUpdate({ manual: true })
+  } finally {
+    button.disabled = false
+    button.textContent = 'Check now'
+  }
+})
 
 $('saveSettings').addEventListener('click', async () => {
   hide($('settingsError'))
@@ -1417,4 +1593,7 @@ $('saveSettings').addEventListener('click', async () => {
   } catch { /* message already rendered */ }
 })
 
-boot().then(checkForUpdate)
+boot().then(() => {
+  checkForUpdate()
+  setInterval(() => checkForUpdate(), UPDATE_EVERY_MS)
+})

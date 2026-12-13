@@ -40,6 +40,16 @@ Then set:
 
 Press **Export**, then **Open folder**.
 
+### A sheet of different stickers
+
+1. Write the prompt as a sheet, e.g. *"sticker sheet of 6 spice stickers, each with its name, die-cut white border"*, Size **A4**.
+2. Pick the picture you like.
+3. **Cut line** → **Contour (die-cut)**. **Layout** → **A4 sheet** (or A3). Tick **Cutting marks**.
+4. The preview shows every sticker sorted in rows inside the marks, each with its own pink cut line. The line under it says if they had to shrink to fit — choose A3 to keep them full size.
+5. **Export** for the cutter, or **Print…** to print it here.
+
+To print it here instead, press **Print…**. It prints exactly what Export would make — sheet, cutting marks, header — without the pink cut line. In the print dialog keep the scale at **100%** (not *fit to page*), or the cutter will not find the marks. Check the first sheet with a ruler: the corner marks are 20 mm long.
+
 Everything lands in one folder per job — every picture you generated plus your export. Nothing is ever deleted, and a proof can never overwrite the real file: the filename says which is which.
 
 ```

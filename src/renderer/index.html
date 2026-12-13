@@ -11,7 +11,7 @@
 
 <header>
   <h1>Printshop</h1>
-  <button id="openSettings" class="ghost">Settings</button>
+  <button id="openSettings" class="ghost">Settings<span class="update-dot" id="updateDot" hidden aria-hidden="true"></span></button>
 </header>
 
 <main>
@@ -143,6 +143,7 @@
       <button id="cancelJob" class="ghost small" hidden>Cancel</button>
     </div>
     <div class="bar"><div class="bar-fill" id="progressFill"></div></div>
+    <div id="liveGrid" class="grid live" aria-live="polite" hidden></div>
     <p id="jobNote" class="banner warn" hidden></p>
     <div class="actions" id="retryRow" hidden>
       <output class="muted small">Nothing is lost — images already saved stay in the job folder.</output>
@@ -231,10 +232,12 @@
 
     <div class="actions">
       <output id="selectedLabel" class="muted">Nothing selected</output>
+      <button id="printJob" class="ghost" disabled title="Print the selected variant at its true size, using the layout, marks and header chosen here">Print…</button>
       <button id="saveExport" disabled>Export</button>
       <button id="cancelExport" class="ghost" hidden>Cancel</button>
     </div>
     <p id="pdfError" class="error" hidden></p>
+    <p id="printNote" class="muted small" hidden></p>
   </section>
 
   <section class="card" id="savedCard" hidden>
@@ -284,7 +287,15 @@
           <button id="copyDiagnostics" class="ghost small">Copy diagnostics</button>
         </span>
       </div>
-      <label class="radio small"><input type="checkbox" id="checkUpdates" checked> Tell me when a new version is out (asks GitHub once per start; sends nothing about you)</label>
+      <h3 class="small-head">Updates</h3>
+      <div class="licence-row">
+        <p class="small muted" id="updateState">Not checked yet.</p>
+        <span class="btns">
+          <button id="checkUpdateNow" class="ghost small">Check now</button>
+          <button id="updateDownloadSettings" class="small" hidden>Download</button>
+        </span>
+      </div>
+      <label class="radio small"><input type="checkbox" id="checkUpdates" checked> Tell me when a new version is out (asks GitHub at start and every 6 hours; sends nothing about you)</label>
     </section>
 
     <section class="set-group" role="tabpanel" data-panel="codex" hidden>
@@ -446,7 +457,10 @@
       <button id="lightboxClose" class="ghost small">Close ✕</button>
     </span>
   </div>
-  <img id="lightboxImg" alt="">
+  <div class="lightbox-stage" id="lightboxStage">
+    <img id="lightboxImg" alt="">
+    <span class="spinner" aria-hidden="true"></span>
+  </div>
 </div>
 
 <div id="licencePane" class="overlay licence-pane" hidden>

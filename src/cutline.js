@@ -144,20 +144,52 @@ function shapeCutPath (kind, wPt, hPt) {
 }
 
 // ---------------------------------------------------------------------------
-// Contour cuts. The artwork is drawn on plain white (the brief asks for it),
-// so the subject is whatever is not white and reachable from the border.
+// Contour cuts. The brief asks for the artwork on plain white, but Codex does
+// not always obey: a sticker sheet often comes back on cream or a pale tint.
+// So the background is whatever colour the image's own edge is, and the
+// subject is everything not that colour and reachable from the border.
 // ---------------------------------------------------------------------------
 
-// Background = near-white pixels connected to the image edge. White inside the
-// subject (an eye, a highlight) is not reachable from the edge, so it stays
-// part of the sticker instead of punching a hole in it.
-function subjectMask (rgba, width, height, { threshold = 235 } = {}) {
+// The colour of the border, as the per-channel median of the edge pixels.
+// Null when the edge is not one colour, i.e. the artwork runs to the frame.
+function edgeColour (rgba, width, height) {
+  const r = []; const g = []; const b = []
+  const take = (x, y) => {
+    const o = (y * width + x) * 4
+    if (rgba[o + 3] < 128) return
+    r.push(rgba[o]); g.push(rgba[o + 1]); b.push(rgba[o + 2])
+  }
+  for (let x = 0; x < width; x++) { take(x, 0); take(x, height - 1) }
+  for (let y = 1; y < height - 1; y++) { take(0, y); take(width - 1, y) }
+  if (!r.length) return null
+  const median = (a) => a.sort((p, q) => p - q)[a.length >> 1]
+  const colour = [median(r), median(g), median(b)]
+  // Most of the edge has to sit near that colour, or it is artwork, not paper.
+  let near = 0
+  for (let i = 0; i < r.length; i++) {
+    if (Math.max(Math.abs(r[i] - colour[0]), Math.abs(g[i] - colour[1]), Math.abs(b[i] - colour[2])) <= 24) near++
+  }
+  return near / r.length >= 0.6 ? colour : null
+}
+
+// Background = pixels near the edge colour and connected to the image edge.
+// Light parts inside the subject (an eye, a highlight, a sticker's own drawn
+// white border) are not reachable from the edge, so they stay part of the
+// sticker instead of punching a hole in it. On white the test is the old
+// fixed one, every channel at or above `threshold`; on a tint it is a tighter
+// band around that colour, because a drawn sticker border is often only a
+// shade lighter than the paper it sits on.
+function subjectMask (rgba, width, height, { threshold = 235, tolerance = 12 } = {}) {
   const n = width * height
+  const bg = edgeColour(rgba, width, height)
+  const white = !bg || bg.every((c) => c >= threshold)
   const light = new Uint8Array(n)
   for (let i = 0; i < n; i++) {
     const o = i * 4
-    const alpha = rgba[o + 3]
-    light[i] = alpha < 128 || (rgba[o] >= threshold && rgba[o + 1] >= threshold && rgba[o + 2] >= threshold) ? 1 : 0
+    if (rgba[o + 3] < 128) { light[i] = 1; continue }
+    light[i] = white
+      ? (rgba[o] >= threshold && rgba[o + 1] >= threshold && rgba[o + 2] >= threshold ? 1 : 0)
+      : (Math.max(Math.abs(rgba[o] - bg[0]), Math.abs(rgba[o + 1] - bg[1]), Math.abs(rgba[o + 2] - bg[2])) <= tolerance ? 1 : 0)
   }
   const background = floodFromEdges(light, width, height)
   const mask = new Uint8Array(n)
@@ -415,40 +447,228 @@ function fitContourRect ({ mask, width, height }, rect, offsetPt, trim) {
   }
 }
 
+// Labels 8-connected regions of the mask. Returns the label of every pixel
+// (0 = empty) and the pixel count of each label (index = label).
+function labelRegions (mask, width, height) {
+  const labels = new Int32Array(width * height)
+  const sizes = [0]
+  const stack = []
+  for (let start = 0; start < mask.length; start++) {
+    if (!mask[start] || labels[start]) continue
+    const id = sizes.length
+    let count = 0
+    labels[start] = id
+    stack.push(start)
+    while (stack.length) {
+      const i = stack.pop()
+      count++
+      const x = i % width
+      const y = (i - x) / width
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = y + dy
+        if (ny < 0 || ny >= height) continue
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx
+          if (nx < 0 || nx >= width) continue
+          const j = ny * width + nx
+          if (mask[j] && !labels[j]) { labels[j] = id; stack.push(j) }
+        }
+      }
+    }
+    sizes.push(count)
+  }
+  return { labels, sizes }
+}
+
+// Gives every pixel to the nearest piece (breadth-first from all pieces at
+// once), so two stickers drawn close together split the space between them
+// instead of their borders running into one outline.
+function nearestPiece (seeds, width, height) {
+  const owner = new Int32Array(width * height)
+  let queue = []
+  for (let i = 0; i < seeds.length; i++) if (seeds[i]) { owner[i] = seeds[i]; queue.push(i) }
+  while (queue.length) {
+    const next = []
+    for (const i of queue) {
+      const x = i % width
+      const o = owner[i]
+      if (x > 0 && !owner[i - 1]) { owner[i - 1] = o; next.push(i - 1) }
+      if (x < width - 1 && !owner[i + 1]) { owner[i + 1] = o; next.push(i + 1) }
+      if (i >= width && !owner[i - width]) { owner[i - width] = o; next.push(i - width) }
+      if (i < width * (height - 1) && !owner[i + width]) { owner[i + width] = o; next.push(i + width) }
+    }
+    queue = next
+  }
+  return owner
+}
+
+// Space left between the cuts of two stickers drawn closer than twice the
+// border, so the blade never runs the same line twice.
+const PIECE_GAP_PT = 1 * MM
+
 // mask: subject pixels of the image as traced (at any resolution).
 // rect: where the image sits on the sticker, in points, relative to the trim
 // box (drawRect output shifted for bleed). Returns the cut path, the number of
 // separate pieces, and how many tiny specks were ignored.
+// A generated sticker sheet has several designs in one image; each is traced
+// on its own so close neighbours keep separate cuts.
 function contourCutPath ({ mask, width, height }, rect, offsetPt, trim) {
   const ptPerPx = rect.width / width
   const radius = offsetPt / ptPerPx
-  const grown = dilate(mask, width, height, radius)
-  const loops = traceLoops(grown.mask, grown.width, grown.height)
+  const closeBy = radius * 0.75
+  const P = Math.ceil(radius + closeBy) + 2
+  const W = width + P * 2
+  const H = height + P * 2
+
+  // Parts closer than two borders' width are one design (the letters of a
+  // word, a leaf beside its fruit): their borders would meet anyway. Parts
+  // further apart are separate designs, as on a generated sticker sheet.
+  const padded = new Uint8Array(W * H)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) if (mask[y * width + x]) padded[(y + P) * W + x + P] = 1
+  }
+  const reach = distanceField(padded, W, H)
+  const near = new Uint8Array(W * H)
+  for (let i = 0; i < near.length; i++) near[i] = reach[i] <= radius ? 1 : 0
+  const { labels } = labelRegions(near, W, H)
+  const sizes = new Map()
+  for (let i = 0; i < padded.length; i++) if (padded[i]) sizes.set(labels[i], (sizes.get(labels[i]) || 0) + 1)
+  if (!sizes.size) throw new Error('No artwork found to cut around — the image looks blank or entirely white.')
+  const biggest = Math.max(...sizes.values())
+  // A design is at least 2% the size of the largest; anything smaller (a
+  // sparkle, a stray dot) rides with whichever design is nearest.
+  const pieceOf = new Map()
+  let pieceCount = 0
+  for (const [id, size] of sizes) if (size >= biggest * 0.02) pieceOf.set(id, ++pieceCount)
+
+  const seeds = new Int32Array(W * H)
+  for (let i = 0; i < padded.length; i++) if (padded[i]) seeds[i] = pieceOf.get(labels[i]) || 0
+  const owner = pieceCount > 1 ? nearestPiece(seeds, W, H) : null
+  // Distance from the line where two pieces' territories meet.
+  let fromSeam = null
+  const halfGap = PIECE_GAP_PT / 2 / ptPerPx
+  if (owner) {
+    const seam = new Uint8Array(W * H)
+    for (let i = 0; i < seam.length; i++) {
+      const x = i % W
+      const o = owner[i]
+      if ((x < W - 1 && owner[i + 1] !== o) || (i < W * (H - 1) && owner[i + W] !== o)) seam[i] = 1
+    }
+    fromSeam = distanceField(seam, W, H)
+  }
+
+  // Every pixel of the mask, small specks included, goes with its nearest piece.
+  const members = Array.from({ length: pieceCount + 1 }, () => [])
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (!mask[y * width + x]) continue
+      const c = (y + P) * W + x + P
+      members[owner ? owner[c] : 1].push(c)
+    }
+  }
+
+  const loops = []
+  for (let piece = 1; piece <= pieceCount; piece++) {
+    let x0 = W, y0 = H, x1 = -1, y1 = -1
+    for (const c of members[piece]) {
+      const x = c % W
+      const y = (c - x) / W
+      if (x < x0) x0 = x
+      if (x > x1) x1 = x
+      if (y < y0) y0 = y
+      if (y > y1) y1 = y
+    }
+    // The window holds the piece plus everything its border can grow into.
+    x0 = Math.max(0, x0 - P); y0 = Math.max(0, y0 - P)
+    x1 = Math.min(W - 1, x1 + P); y1 = Math.min(H - 1, y1 + P)
+    const ww = x1 - x0 + 1
+    const wh = y1 - y0 + 1
+    const sub = new Uint8Array(ww * wh)
+    for (const c of members[piece]) {
+      const x = c % W
+      const y = (c - x) / W
+      sub[(y - y0) * ww + x - x0] = 1
+    }
+    const grown = dilate(sub, ww, wh, radius, closeBy)
+    if (owner) {
+      // Keep only this piece's side of the seam, short of it by half the gap.
+      for (let gy = 0; gy < grown.height; gy++) {
+        for (let gx = 0; gx < grown.width; gx++) {
+          const g = gy * grown.width + gx
+          if (!grown.mask[g]) continue
+          const cx = gx - grown.pad + x0
+          const cy = gy - grown.pad + y0
+          const c = cy * W + cx
+          if (cx < 0 || cy < 0 || cx >= W || cy >= H || owner[c] !== piece || fromSeam[c] < halfGap) grown.mask[g] = 0
+        }
+      }
+    }
+    for (const loop of traceLoops(grown.mask, grown.width, grown.height)) {
+      // Back to pixel corners of the original mask.
+      const points = loop.map(([gx, gy]) => [gx - grown.pad + x0 - P, gy - grown.pad + y0 - P])
+      points.piece = piece
+      loops.push(points)
+    }
+  }
   if (!loops.length) throw new Error('No artwork found to cut around — the image looks blank or entirely white.')
 
   const areas = loops.map((l) => Math.abs(polygonArea(l)))
-  const biggest = Math.max(...areas)
+  const largest = Math.max(...areas)
   // Specks of noise become their own tiny stickers otherwise.
-  const kept = loops.filter((_, i) => areas[i] >= biggest * 0.02)
+  const kept = loops.filter((_, i) => areas[i] >= largest * 0.02)
 
   const path = []
+  const byPiece = new Map()
   for (const loop of kept) {
     // Straighten the pixel staircase first, then round the corners that
     // leaves: a blade follows a smooth curve better than a jagged one.
     const smooth = simplify(chaikin(simplify(loop, 1.2), 3), 0.25)
+    const own = byPiece.get(loop.piece) || []
     smooth.forEach(([px, py], i) => {
-      let x = rect.x + (px - grown.pad) * ptPerPx
-      let y = rect.y + rect.height - (py - grown.pad) * ptPerPx
+      let x = rect.x + px * ptPerPx
+      let y = rect.y + rect.height - py * ptPerPx
       // Never cut past the sticker's own edge, even where the artwork bleeds.
       if (trim) {
         x = Math.max(0, Math.min(trim.w, x))
         y = Math.max(0, Math.min(trim.h, y))
       }
-      path.push([i === 0 ? 'M' : 'L', round3(x), round3(y)])
+      const cmd = [i === 0 ? 'M' : 'L', round3(x), round3(y)]
+      path.push(cmd)
+      own.push(cmd)
     })
     path.push(['Z'])
+    own.push(['Z'])
+    byPiece.set(loop.piece, own)
   }
-  return { path, pieces: kept.length, ignored: loops.length - kept.length }
+  // Each design on its own, with the box its cut encloses, so a sheet can
+  // lay them out one by one. Same coordinates as `path`.
+  const parts = [...byPiece.values()].map((own) => ({ path: own, box: pathBox(own) }))
+  return { path, pieces: kept.length, ignored: loops.length - kept.length, parts: readingOrder(parts) }
+}
+
+function pathBox (path) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const cmd of path) {
+    for (let i = 1; i < cmd.length; i += 2) {
+      x0 = Math.min(x0, cmd[i]); x1 = Math.max(x1, cmd[i])
+      y0 = Math.min(y0, cmd[i + 1]); y1 = Math.max(y1, cmd[i + 1])
+    }
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
+
+// Top row first, left to right, the way the designs were drawn and the way a
+// person reads them. Designs whose heights overlap share a row. y is up.
+function readingOrder (parts) {
+  const byTop = [...parts].sort((a, b) => (b.box.y + b.box.h) - (a.box.y + a.box.h))
+  const rows = []
+  for (const part of byTop) {
+    const mid = part.box.y + part.box.h / 2
+    const row = rows.find((r) => mid >= r.bottom && mid <= r.top)
+    if (row) row.parts.push(part)
+    else rows.push({ top: part.box.y + part.box.h, bottom: part.box.y, parts: [part] })
+  }
+  return rows.flatMap((r) => r.parts.sort((a, b) => a.box.x - b.box.x))
 }
 
 const round3 = (n) => Math.round(n * 1000) / 1000
@@ -614,6 +834,83 @@ function sheetLayout (cellW, cellH, sheetKey, { margin = SHEET_MARGIN_PT, margin
   return { pageW: pick.pageW, pageH: pick.pageH, cols: pick.cols, rows: pick.rows, count, cells, margins: m, pattern: 'grid' }
 }
 
+// Lays out the separate designs of one generated image (a sticker sheet
+// Codex drew) on a sheet: in reading order, in rows, each at the size it was
+// drawn, inside the margins the marks and header leave. If they do not fit,
+// all of them shrink by the same amount, never one more than another.
+// parts: [{ box: { w, h } }] in points. Returns placements of each box's
+// bottom-left corner, in page points, and the scale used.
+function designLayout (parts, sheetKey, { margins, gap = SHEET_GAP_PT } = {}) {
+  const sheet = SHEETS[sheetKey]
+  if (!sheet || !sheet.w) throw new Error(`Unknown sheet: ${sheetKey}`)
+  if (!parts.length) throw new Error('No designs to lay out.')
+  const m = margins || { top: SHEET_MARGIN_PT, right: SHEET_MARGIN_PT, bottom: SHEET_MARGIN_PT, left: SHEET_MARGIN_PT }
+
+  // Rows at a given scale, or null if they do not fit the free area.
+  const shelves = (availW, availH, scale) => {
+    const rows = []
+    let row = null
+    for (let i = 0; i < parts.length; i++) {
+      const w = parts[i].box.w * scale
+      const h = parts[i].box.h * scale
+      if (w > availW) return null
+      if (!row || row.w + gap + w > availW) {
+        row = { items: [], w: -gap, h: 0 }
+        rows.push(row)
+      }
+      row.items.push({ part: i, w, h })
+      row.w += gap + w
+      row.h = Math.max(row.h, h)
+    }
+    const total = rows.reduce((sum, r) => sum + r.h, 0) + gap * (rows.length - 1)
+    return total <= availH ? { rows, total } : null
+  }
+
+  const tryPage = (pageW, pageH) => {
+    const availW = pageW - m.left - m.right
+    const availH = pageH - m.top - m.bottom
+    if (availW <= 0 || availH <= 0) return null
+    if (shelves(availW, availH, 1)) return { pageW, pageH, availW, availH, scale: 1 }
+    let lo = 0
+    let hi = 1
+    for (let k = 0; k < 30; k++) {
+      const mid = (lo + hi) / 2
+      if (shelves(availW, availH, mid)) lo = mid; else hi = mid
+    }
+    return lo > 0.05 ? { pageW, pageH, availW, availH, scale: lo } : null
+  }
+
+  // The sheet as it comes; turned only when that keeps the designs bigger.
+  const upright = tryPage(sheet.w, sheet.h)
+  const turned = tryPage(sheet.h, sheet.w)
+  const pick = !upright ? turned : (turned && turned.scale > upright.scale + 0.01 ? turned : upright)
+  if (!pick) throw new Error(`These designs do not fit on ${sheet.label.replace(' sheet', '')} once the cutting marks and header take their space. Pick a bigger sheet.`)
+
+  const { rows, total } = shelves(pick.availW, pick.availH, pick.scale)
+  // Centre the block in the free area; centre each row across it.
+  let top = m.bottom + (pick.availH + total) / 2
+  const placements = []
+  for (const row of rows) {
+    let x = m.left + (pick.availW - row.w) / 2
+    for (const item of row.items) {
+      placements.push({ part: item.part, x, y: top - row.h + (row.h - item.h) / 2, w: item.w, h: item.h })
+      x += item.w + gap
+    }
+    top -= row.h + gap
+  }
+  return { pageW: pick.pageW, pageH: pick.pageH, scale: pick.scale, count: parts.length, placements, margins: m, pattern: 'designs' }
+}
+
+// Moves and scales a path: every point p becomes p * scale + (dx, dy).
+function placePath (path, scale, dx, dy) {
+  return path.map((cmd) => {
+    if (cmd[0] === 'Z') return cmd
+    const out = [cmd[0]]
+    for (let i = 1; i < cmd.length; i += 2) out.push(cmd[i] * scale + dx, cmd[i + 1] * scale + dy)
+    return out
+  })
+}
+
 // ---------------------------------------------------------------------------
 // Output helpers
 // ---------------------------------------------------------------------------
@@ -695,12 +992,16 @@ module.exports = {
   MARK_INSET_MAX_MM,
   LAYOUT_PATTERNS,
   sheetMargins,
+  designLayout,
+  placePath,
+  readingOrder,
   headerBox,
   SHEET_GAP_PT,
   shapeCutPath,
   roundedRectPath,
   ellipsePath,
   subjectMask,
+  edgeColour,
   floodFromEdges,
   distanceField,
   fillHoles,

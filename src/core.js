@@ -10,7 +10,7 @@ const {
   moveTo, lineTo, appendBezierCurve, closePath, stroke, setLineWidth, setGraphicsState,
   setStrokingColor, setFillingColor, fill
 } = require('pdf-lib')
-const { sheetLayout, sheetMargins, sheetMarks, headerBox, shapeCutPath, MARK_INSET_PT, MM, cutBrief } = require('./cutline')
+const { sheetLayout, designLayout, placePath, sheetMargins, sheetMarks, headerBox, shapeCutPath, MARK_INSET_PT, MM, cutBrief } = require('./cutline')
 
 const EXPORT_FORMATS = ['pdf', 'png', 'jpeg', 'tiff']
 const COLOUR_SPACES = ['rgb', 'cmyk']
@@ -33,76 +33,28 @@ function toPoints (value, unit, dpi) {
 // Presets stay in their native unit — never pre-converted to mm. Order matters:
 // the picker opens a new optgroup whenever `group` changes, so every group's
 // entries have to stay contiguous or the same heading appears twice.
+// Kept short on purpose: the sizes a shop counter sells every day. Landscape
+// is a checkbox, so no size is listed twice turned on its side, and anything
+// else (envelopes, tents, backdrops) is a Custom size away.
 const SIZE_PRESETS = [
-  { id: 'a3', group: 'ISO A', label: 'A3', w: 297, h: 420, unit: 'mm' },
-  { id: 'a4', group: 'ISO A', label: 'A4', w: 210, h: 297, unit: 'mm' },
-  { id: 'a5', group: 'ISO A', label: 'A5', w: 148, h: 210, unit: 'mm' },
-  { id: 'a6', group: 'ISO A', label: 'A6 postcard', w: 105, h: 148, unit: 'mm' },
-  { id: 'a7', group: 'ISO A', label: 'A7', w: 74, h: 105, unit: 'mm' },
-  // B-series is the poster series — B2 and B1 are the common street sizes.
-  { id: 'b0', group: 'ISO B', label: 'B0', w: 1000, h: 1414, unit: 'mm' },
-  { id: 'b1', group: 'ISO B', label: 'B1', w: 707, h: 1000, unit: 'mm' },
-  { id: 'b2', group: 'ISO B', label: 'B2', w: 500, h: 707, unit: 'mm' },
-  { id: 'b3', group: 'ISO B', label: 'B3', w: 353, h: 500, unit: 'mm' },
-  { id: 'b4', group: 'ISO B', label: 'B4', w: 250, h: 353, unit: 'mm' },
-  { id: 'b5', group: 'ISO B', label: 'B5', w: 176, h: 250, unit: 'mm' },
-  { id: 'letter', group: 'US', label: 'Letter', w: 8.5, h: 11, unit: 'in' },
-  { id: 'legal', group: 'US', label: 'Legal', w: 8.5, h: 14, unit: 'in' },
-  { id: 'tabloid', group: 'US', label: 'Tabloid', w: 11, h: 17, unit: 'in' },
-  { id: 'uposter18x24', group: 'US', label: 'Poster 18 × 24 in', w: 18, h: 24, unit: 'in' },
-  { id: 'uposter24x36', group: 'US', label: 'Poster 24 × 36 in', w: 24, h: 36, unit: 'in' },
-  { id: 'photo4x6', group: 'Photo', label: '4 × 6 in', w: 4, h: 6, unit: 'in' },
-  { id: 'photo5x7', group: 'Photo', label: '5 × 7 in', w: 5, h: 7, unit: 'in' },
-  { id: 'photo8x10', group: 'Photo', label: '8 × 10 in', w: 8, h: 10, unit: 'in' },
-  { id: 'photo10x15', group: 'Photo', label: '10 × 15 cm', w: 10, h: 15, unit: 'cm' },
-  { id: 'photo13x18', group: 'Photo', label: '13 × 18 cm', w: 13, h: 18, unit: 'cm' },
-  // 90 × 55 is the Malaysian and wider Asian card; 85 × 55 is European; the
-  // 3.5 × 2 in card is US. CR80 is the ISO/IEC 7810 plastic card.
-  { id: 'card90x55', group: 'Cards', label: 'Business card 90 × 55 mm', w: 90, h: 55, unit: 'mm' },
-  { id: 'card85x55', group: 'Cards', label: 'Business card 85 × 55 mm', w: 85, h: 55, unit: 'mm' },
-  { id: 'cardus', group: 'Cards', label: 'Business card 3.5 × 2 in', w: 3.5, h: 2, unit: 'in' },
-  { id: 'cardcr80', group: 'Cards', label: 'ID / loyalty card CR80', w: 85.6, h: 54, unit: 'mm' },
-  { id: 'cardtent', group: 'Cards', label: 'Tent card 100 × 210 mm', w: 100, h: 210, unit: 'mm' },
-  { id: 'dl', group: 'Stationery', label: 'DL flyer 99 × 210 mm', w: 99, h: 210, unit: 'mm' },
-  { id: 'voucher', group: 'Stationery', label: 'Voucher 210 × 99 mm', w: 210, h: 99, unit: 'mm' },
-  { id: 'envdl', group: 'Stationery', label: 'Envelope DL 110 × 220 mm', w: 220, h: 110, unit: 'mm' },
-  { id: 'envc5', group: 'Stationery', label: 'Envelope C5', w: 229, h: 162, unit: 'mm' },
-  { id: 'envc4', group: 'Stationery', label: 'Envelope C4', w: 324, h: 229, unit: 'mm' },
-  { id: 'env10', group: 'Stationery', label: 'Envelope #10', w: 9.5, h: 4.125, unit: 'in' },
-  { id: 'sticker50', group: 'Stickers & labels', label: 'Sticker 50 × 50 mm', w: 50, h: 50, unit: 'mm' },
-  { id: 'sticker75', group: 'Stickers & labels', label: 'Sticker 75 × 75 mm', w: 75, h: 75, unit: 'mm' },
+  { id: 'a6', group: 'Paper', label: 'A6 postcard', w: 105, h: 148, unit: 'mm' },
+  { id: 'a5', group: 'Paper', label: 'A5 flyer', w: 148, h: 210, unit: 'mm' },
+  { id: 'a4', group: 'Paper', label: 'A4', w: 210, h: 297, unit: 'mm' },
+  { id: 'a3', group: 'Paper', label: 'A3', w: 297, h: 420, unit: 'mm' },
+  { id: 'dl', group: 'Paper', label: 'DL flyer 99 × 210 mm', w: 99, h: 210, unit: 'mm' },
+  { id: 'card90x55', group: 'Paper', label: 'Business card 90 × 55 mm', w: 90, h: 55, unit: 'mm' },
+  { id: 'photo4x6', group: 'Paper', label: 'Photo 4R (4 × 6 in)', w: 4, h: 6, unit: 'in' },
+  { id: 'sticker50', group: 'Stickers', label: 'Square sticker 50 × 50 mm', w: 50, h: 50, unit: 'mm' },
   // A round sticker is cut from a square — artwork is generated to the bounding box.
-  { id: 'stickerround40', group: 'Stickers & labels', label: 'Round sticker ⌀ 40 mm', w: 40, h: 40, unit: 'mm' },
-  { id: 'stickerround50', group: 'Stickers & labels', label: 'Round sticker ⌀ 50 mm', w: 50, h: 50, unit: 'mm' },
-  { id: 'stickerround60', group: 'Stickers & labels', label: 'Round sticker ⌀ 60 mm', w: 60, h: 60, unit: 'mm' },
-  { id: 'stickeroval7050', group: 'Stickers & labels', label: 'Oval sticker 70 × 50 mm', w: 70, h: 50, unit: 'mm' },
-  { id: 'stickerrect6040', group: 'Stickers & labels', label: 'Rectangle sticker 60 × 40 mm', w: 60, h: 40, unit: 'mm' },
-  { id: 'stickerrect9050', group: 'Stickers & labels', label: 'Rectangle sticker 90 × 50 mm', w: 90, h: 50, unit: 'mm' },
-  { id: 'stickerrect10070', group: 'Stickers & labels', label: 'Rectangle sticker 100 × 70 mm', w: 100, h: 70, unit: 'mm' },
-  { id: 'label100x150', group: 'Stickers & labels', label: 'Shipping label 100 × 150 mm', w: 100, h: 150, unit: 'mm' },
-  { id: 'bumper', group: 'Stickers & labels', label: 'Bumper sticker 300 × 75 mm', w: 300, h: 75, unit: 'mm' },
-  { id: 'a2', group: 'Large format', label: 'A2', w: 420, h: 594, unit: 'mm' },
-  { id: 'a1', group: 'Large format', label: 'A1', w: 594, h: 841, unit: 'mm' },
-  { id: 'a0', group: 'Large format', label: 'A0', w: 841, h: 1189, unit: 'mm' },
-  { id: 'bunting2x5', group: 'Large format', label: 'Bunting 2 × 5 ft', w: 2, h: 5, unit: 'ft' },
-  { id: 'bunting3x6', group: 'Large format', label: 'Bunting 3 × 6 ft', w: 3, h: 6, unit: 'ft' },
-  { id: 'banner3x8', group: 'Large format', label: 'Banner 3 × 8 ft', w: 8, h: 3, unit: 'ft' },
-  { id: 'banner4x10', group: 'Large format', label: 'Banner 4 × 10 ft', w: 10, h: 4, unit: 'ft' },
-  { id: 'tarp4x8', group: 'Large format', label: 'Tarpaulin 4 × 8 ft', w: 8, h: 4, unit: 'ft' },
-  { id: 'tarp6x12', group: 'Large format', label: 'Tarpaulin 6 × 12 ft', w: 12, h: 6, unit: 'ft' },
-  { id: 'rollup85', group: 'Signage', label: 'Roll-up banner 85 × 200 cm', w: 85, h: 200, unit: 'cm' },
-  { id: 'rollup100', group: 'Signage', label: 'Roll-up banner 100 × 200 cm', w: 100, h: 200, unit: 'cm' },
-  { id: 'xbanner', group: 'Signage', label: 'X-banner 60 × 160 cm', w: 60, h: 160, unit: 'cm' },
-  { id: 'yardsign', group: 'Signage', label: 'Yard sign 24 × 18 in', w: 24, h: 18, unit: 'in' },
-  { id: 'backdrop8', group: 'Signage', label: 'Backdrop 8 × 8 ft', w: 8, h: 8, unit: 'ft' },
-  { id: 'backdrop10', group: 'Signage', label: 'Backdrop 10 × 10 ft', w: 10, h: 10, unit: 'ft' },
-  { id: 'vehiclemagnet', group: 'Signage', label: 'Vehicle magnet 24 × 12 in', w: 24, h: 12, unit: 'in' },
-  { id: 'teea4', group: 'Apparel & merch', label: 'T-shirt transfer A4', w: 210, h: 297, unit: 'mm' },
-  { id: 'teea3', group: 'Apparel & merch', label: 'T-shirt transfer A3', w: 297, h: 420, unit: 'mm' },
-  { id: 'mugwrap', group: 'Apparel & merch', label: 'Mug wrap 200 × 90 mm', w: 200, h: 90, unit: 'mm' },
-  { id: 'totebag', group: 'Apparel & merch', label: 'Tote bag 250 × 300 mm', w: 250, h: 300, unit: 'mm' },
-  { id: 'square', group: 'Square', label: 'Square 210 mm', w: 210, h: 210, unit: 'mm' },
-  { id: 'square1x1ft', group: 'Square', label: 'Square 1 × 1 ft', w: 1, h: 1, unit: 'ft' }
+  { id: 'stickerround50', group: 'Stickers', label: 'Round sticker ⌀ 50 mm', w: 50, h: 50, unit: 'mm' },
+  { id: 'stickerrect9050', group: 'Stickers', label: 'Rectangle sticker 90 × 50 mm', w: 90, h: 50, unit: 'mm' },
+  { id: 'a2', group: 'Posters & banners', label: 'A2 poster', w: 420, h: 594, unit: 'mm' },
+  { id: 'a1', group: 'Posters & banners', label: 'A1 poster', w: 594, h: 841, unit: 'mm' },
+  { id: 'a0', group: 'Posters & banners', label: 'A0 poster', w: 841, h: 1189, unit: 'mm' },
+  { id: 'rollup85', group: 'Posters & banners', label: 'Roll-up banner 85 × 200 cm', w: 85, h: 200, unit: 'cm' },
+  { id: 'bunting2x5', group: 'Posters & banners', label: 'Bunting 2 × 5 ft', w: 2, h: 5, unit: 'ft' },
+  { id: 'bunting3x6', group: 'Posters & banners', label: 'Bunting 3 × 6 ft', w: 3, h: 6, unit: 'ft' },
+  { id: 'banner4x10', group: 'Posters & banners', label: 'Banner 4 × 10 ft', w: 10, h: 4, unit: 'ft' }
 ]
 
 // How much resolution a job actually needs depends on how far away it is read.
@@ -430,8 +382,10 @@ function drawWatermark (page, font, watermark, colour, pageW, pageH) {
   }
 }
 
-async function buildPdf (imageBytes, size, fitMode, watermark = null, colour = 'rgb', cut = null) {
-  if (cut) return buildStickerPdf(imageBytes, size, fitMode, watermark, colour, cut)
+// options.cutLine: false leaves the CutContour stroke out, for a sheet that goes
+// to an ordinary printer rather than a cutter's RIP (which would not print it).
+async function buildPdf (imageBytes, size, fitMode, watermark = null, colour = 'rgb', cut = null, options = {}) {
+  if (cut) return buildStickerPdf(imageBytes, size, fitMode, watermark, colour, cut, options)
   const { wPt, hPt } = sizeToPoints(size)
 
   const pdf = await PDFDocument.create()
@@ -466,6 +420,21 @@ function stickerImageRect (imgW, imgH, wPt, hPt, fitMode, bleedPt) {
 
 // Single sticker, or the sheet it is tiled on. Pure, so the UI can say how
 // many fit before anything is exported.
+// A contour cut that found more than one design, going onto a sheet.
+function hasDesigns (cut) {
+  return Boolean(cut && cut.kind === 'contour' && cut.sheet && cut.sheet !== 'single' && Array.isArray(cut.parts) && cut.parts.length > 1)
+}
+
+// Where one design of a laid-out sheet lands: the transform that takes the
+// sticker's own coordinates (as traced) to the page, and its cut there.
+function placedDesign (layout, cut, placement) {
+  const part = cut.parts[placement.part]
+  const s = layout.scale
+  const dx = placement.x - part.box.x * s
+  const dy = placement.y - part.box.y * s
+  return { part, scale: s, dx, dy, path: placePath(part.path, s, dx, dy) }
+}
+
 function stickerLayout (size, cut) {
   const { wPt, hPt } = sizeToPoints(size)
   const cellW = wPt + 2 * cut.bleedPt
@@ -478,7 +447,11 @@ function stickerLayout (size, cut) {
   const margins = sheetMargins({ marks: Boolean(cut.marks), header: Boolean(cut.header), insetPt, headerHeightPt })
   // Staggering only makes sense for round cuts; anything else stays on the grid.
   const pattern = cut.pattern === 'staggered' && cut.kind === 'circle' ? 'staggered' : 'grid'
-  const layout = sheetLayout(cellW, cellH, cut.sheet, { margins, pattern })
+  // One image holding several designs (a sticker sheet Codex drew) is laid
+  // out design by design, not tiled as one big sticker that would not fit.
+  const layout = hasDesigns(cut)
+    ? designLayout(cut.parts, cut.sheet, { margins })
+    : sheetLayout(cellW, cellH, cut.sheet, { margins, pattern })
   return {
     ...layout,
     wPt,
@@ -761,7 +734,7 @@ function pathOperators (path, dx, dy) {
 
 const CUT_LINE_WIDTH_PT = 0.25
 
-async function buildStickerPdf (imageBytes, size, fitMode, watermark, colour, cut) {
+async function buildStickerPdf (imageBytes, size, fitMode, watermark, colour, cut, { cutLine = true } = {}) {
   const layout = stickerLayout(size, cut)
   const { wPt, hPt, cellW, cellH } = layout
   const b = cut.bleedPt
@@ -777,7 +750,19 @@ async function buildStickerPdf (imageBytes, size, fitMode, watermark, colour, cu
 
   // A contour cut may have shrunk the art to fit its border; use that placement.
   const rect = cut.imageRect || stickerImageRect(image.width, image.height, wPt, hPt, fitMode, b)
-  for (const cell of layout.cells) {
+  const designs = layout.placements ? layout.placements.map((p) => placedDesign(layout, cut, p)) : null
+  // Each design shows only its own part of the image, plus a little past its
+  // cut so a blade landing slightly off still finds colour, not paper.
+  for (const d of designs || []) {
+    const e = b * d.scale
+    const box = d.part.box
+    page.pushOperators(pushGraphicsState(),
+      rectangle(box.x * d.scale + d.dx - e, box.y * d.scale + d.dy - e, box.w * d.scale + 2 * e, box.h * d.scale + 2 * e),
+      clipPath(), endPath())
+    page.drawImage(image, { x: rect.x * d.scale + d.dx, y: rect.y * d.scale + d.dy, width: rect.width * d.scale, height: rect.height * d.scale })
+    page.pushOperators(popGraphicsState())
+  }
+  for (const cell of designs ? [] : layout.cells) {
     // Clip to this sticker's bleed box, so a Fill overflow never lands on its
     // neighbour. Staggered rows nest into each other, so there the bleed is round.
     const bleedClip = layout.pattern === 'staggered'
@@ -792,21 +777,58 @@ async function buildStickerPdf (imageBytes, size, fitMode, watermark, colour, cu
     drawWatermark(page, await pdf.embedFont(StandardFonts.HelveticaBold), watermark, colour, layout.pageW, layout.pageH)
   }
 
-  const gs = addCutContourInk(pdf, page)
-  page.pushOperators(
-    pushGraphicsState(),
-    setGraphicsState(gs),
-    PDFOperator.of(PDFOperatorNames.StrokingColorspace, [PDFName.of('CutContour')]),
-    PDFOperator.of(PDFOperatorNames.StrokingColorN, [PDFNumber.of(1)]),
-    setLineWidth(CUT_LINE_WIDTH_PT)
-  )
-  for (const cell of layout.cells) page.pushOperators(...pathOperators(cut.path, cell.x + b, cell.y + b))
-  page.pushOperators(stroke(), popGraphicsState())
+  if (cutLine) {
+    const gs = addCutContourInk(pdf, page)
+    page.pushOperators(
+      pushGraphicsState(),
+      setGraphicsState(gs),
+      PDFOperator.of(PDFOperatorNames.StrokingColorspace, [PDFName.of('CutContour')]),
+      PDFOperator.of(PDFOperatorNames.StrokingColorN, [PDFNumber.of(1)]),
+      setLineWidth(CUT_LINE_WIDTH_PT)
+    )
+    if (designs) for (const d of designs) page.pushOperators(...pathOperators(d.path, 0, 0))
+    else for (const cell of layout.cells) page.pushOperators(...pathOperators(cut.path, cell.x + b, cell.y + b))
+    page.pushOperators(stroke(), popGraphicsState())
+  }
 
   if (layout.marks.length) drawRegistrationMarks(page, layout.marks)
   if (layout.header && cut.header) await drawSheetHeader(pdf, page, layout.header, cut.header)
 
   return pdf.save()
+}
+
+// ---------------------------------------------------------------------------
+// Printing
+// ---------------------------------------------------------------------------
+
+const MICRONS_PER_PT = 25400 / 72
+
+// Page size for webContents.print: microns, portrait order, plus the
+// orientation, so a landscape page reaches the driver as landscape paper of the
+// right size rather than a portrait sheet the job is squeezed onto.
+function printPageSetup (wPt, hPt) {
+  const w = Math.round(wPt * MICRONS_PER_PT)
+  const h = Math.round(hPt * MICRONS_PER_PT)
+  return {
+    pageSize: { width: Math.min(w, h), height: Math.max(w, h) },
+    landscape: w > h
+  }
+}
+
+// Closing the print dialog is a choice, not a failure. Electron reports it as
+// a failure reason ("Print job canceled" on macOS, "cancelled" elsewhere).
+function isPrintCancel (reason) {
+  return /cancel/i.test(String(reason || ''))
+}
+
+// Images Codex has finished writing. A file counts once its size is the same
+// on two polls in a row, so a half-written PNG is never shown as a broken
+// tile. previous: Map name → size from the last poll; entries: [{ name, size }].
+function settledFiles (previous, entries) {
+  return entries
+    .filter(({ name, size }) => size > 0 && previous.get(name) === size)
+    .map(({ name }) => name)
+    .sort()
 }
 
 // ---------------------------------------------------------------------------
@@ -860,12 +882,17 @@ function upscalePlan (srcW, srcH, wPt, hPt, fitMode = 'fill') {
 }
 
 module.exports = {
+  printPageSetup,
+  isPrintCancel,
+  settledFiles,
   stickerImageRect,
   buildHeaderProof,
   headerPreview,
   HEADER_LAYOUTS,
   HEADER_FONTS,
   stickerLayout,
+  placedDesign,
+  hasDesigns,
   CUT_LINE_WIDTH_PT,
   upscalePlan,
   UPSCALE_MAX,

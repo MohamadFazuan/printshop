@@ -61,6 +61,12 @@ Done as: session allowlist of job folders (`jobDirs` in `src/main.js`, checks in
 - [x] **17. Codex version guard** (done 2026-11-27): `CODEX_TESTED` = 0.167.0 in `src/core.js`. Older Codex warns with the update command; newer is noted in diagnostics only. A Codex that rejects our flags fails at once with update advice instead of retrying.
 - [ ] **12. Price copy sync**: keep the "Upgrade for RM 30" message in `assertAllowed` (`src/licence.js:112`) in step with the site whenever prices change.
 
+## Phase 5 — Print, loading, update notice (2026-12-13)
+
+- [x] **Print…** beside Export: same PDF as Export (sheet, marks, header, watermark, AI upscale if chosen), RGB, no CutContour stroke; served from memory at `app://print/<token>.pdf` to a hidden window and printed through Chromium's PDF viewer with the system dialog, page size in microns. Waits on the viewer's `loadState_` (Chromium internal; falls back to a 2.5 s settle if renamed). Checked in Electron 43: full render after ~0.4 s, repeat prints fine. **Not yet run on a real printer** — check scale is 100% on macOS and Windows with a ruler on the marks.
+- [x] Image loading: shimmer in the picture's shape until decoded, then fade; live tiles during generation fill as each PNG settles (size unchanged over two polls); lightbox spinner; reduced motion respected.
+- [x] Update notice: recheck every 6 h, dot on Settings, Settings → Updates with Check now (works with auto-check off, reports offline), system notification once per version when the window is not in front.
+
 ## Housekeeping
 
 - [x] Commit or discard the uncommitted changes in `site/index.html`, `src/renderer/app.js`, `src/renderer/index.html`, `src/renderer/style.css` before tagging.

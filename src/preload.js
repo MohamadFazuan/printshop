@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('printshop', {
   generate: call('image:generate'),
   cancelJob: call('job:cancel'),
   saveExport: call('export:save'),
+  printJob: call('print:job'),
   upscaleStatus: call('upscale:status'),
   cutPreview: call('cut:preview'),
   // One-way main → renderer stream; the renderer cannot send on this channel.
