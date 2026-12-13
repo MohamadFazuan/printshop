@@ -316,23 +316,44 @@ button.small { padding: 4px 10px; font-size: 12px; }
 }
 
 /* Placeholders while Codex draws: one per variant, filled as each lands. */
-.grid.live { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin: 4px 0 14px; }
+.grid.live { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin: 4px 0 14px; align-items: start; }
 .live-tile {
   position: relative;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 8px;
   overflow: hidden;
-  max-height: 260px;
+  max-height: 300px;
 }
-.live-tile img { display: block; width: 100%; height: 100%; object-fit: contain; background: #fff; }
-.live-tile.loading:empty::after {
-  content: attr(data-label) " · drawing";
+
+/* Skeleton card: the shape of a result before it exists. Shimmer is stronger
+   than the image-load one so a long wait never reads as an empty grey box. */
+.skeleton-card { display: grid; gap: 8px; }
+.skeleton-card .live-tile.loading,
+.skeleton-card:not(.arrived) .skel-line {
+  background-color: #e9e8e4;
+  background-image: linear-gradient(100deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.9) 50%, rgba(255, 255, 255, 0) 70%);
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  animation: shimmer 1.6s ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+}
+.skel-art {
   position: absolute;
-  left: 8px;
-  bottom: 6px;
-  font-size: 11px;
-  color: var(--muted);
+  inset: 12%;
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  gap: 8%;
+  justify-items: center;
 }
+.skel-art .skel-block { width: 100%; border-radius: 10px; background: rgba(255, 255, 255, 0.55); }
+.skel-art .skel-line { height: 10px; width: 55%; border-radius: 5px; background: rgba(255, 255, 255, 0.55); animation: none; }
+.skel-art .skel-line.wide { width: 80%; height: 14px; }
+.skeleton-caption { display: grid; gap: 6px; }
+.skeleton-caption .skel-line { display: block; height: 30px; border-radius: 6px; }
+.skeleton-card.arrived .skeleton-caption .skel-line { background: var(--panel); transition: background 0.35s ease; }
+.skel-label { font-size: 12px; color: var(--muted); }
+.skeleton-card.arrived .skel-label { color: var(--ink); }
+.live-tile img { display: block; width: 100%; height: 100%; object-fit: contain; background: #fff; }
 
 .spinner {
   position: absolute;
@@ -362,7 +383,8 @@ button.small { padding: 4px 10px; font-size: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .loading, .spinner, .bar-fill.indeterminate { animation: none; }
+  .loading, .spinner, .bar-fill.indeterminate,
+  .skeleton-card .live-tile.loading, .skeleton-card .skel-line { animation: none; }
   .loaded img, .bar-fill { transition: none; }
   .thumb.loading img, .live-tile.loading img { transform: none; }
 }

@@ -644,25 +644,51 @@ function loadInto (holder, img, url, { natural = false } = {}) {
 
 // While Codex draws: one placeholder per variant, in the page's shape, each
 // replaced by the real picture as soon as it is fully written.
+// Skeleton of the results card while Codex draws: one card per variant, in
+// the page's shape, with a bar where the card's button will be. Each fills
+// with its picture the moment that file is finished.
 function startLiveGrid (total) {
   const grid = $('liveGrid')
   const ratio = pageRatio()
   grid.replaceChildren(...Array.from({ length: total }, (_, i) => {
+    const card = document.createElement('div')
+    card.className = 'skeleton-card'
+    // Staggered, so the shimmer runs across the row instead of in lockstep.
+    card.style.setProperty('--delay', `${i * 0.18}s`)
+
     const tile = document.createElement('div')
     tile.className = 'live-tile loading'
     tile.style.aspectRatio = ratio
-    tile.dataset.label = `Variant ${i + 1}`
     tile.title = `Variant ${i + 1} — drawing`
-    return tile
+    tile.append(skeletonArt())
+
+    const caption = document.createElement('div')
+    caption.className = 'skeleton-caption'
+    caption.innerHTML = '<span class="skel-line"></span>'
+    caption.append(Object.assign(document.createElement('span'), { className: 'skel-label', textContent: `Variant ${i + 1} · drawing…` }))
+
+    card.append(tile, caption)
+    return card
   }))
   grid.hidden = false
+}
+
+// Blocks standing in for the artwork: a picture area and two lines of title,
+// roughly where a poster or sticker puts them.
+function skeletonArt () {
+  const art = document.createElement('div')
+  art.className = 'skel-art'
+  art.setAttribute('aria-hidden', 'true')
+  art.innerHTML = '<span class="skel-block"></span><span class="skel-line wide"></span><span class="skel-line"></span>'
+  return art
 }
 
 function fillLiveGrid (urls = []) {
   const grid = $('liveGrid')
   if (grid.hidden) return
   urls.forEach((url, i) => {
-    const tile = grid.children[i]
+    const card = grid.children[i]
+    const tile = card?.querySelector('.live-tile')
     if (!tile || tile.dataset.url === url) return
     tile.dataset.url = url
     tile.title = `Variant ${i + 1} — saved`
@@ -670,6 +696,8 @@ function fillLiveGrid (urls = []) {
     img.alt = `Variant ${i + 1}`
     tile.replaceChildren(img)
     loadInto(tile, img, url, { natural: true })
+    card.classList.add('arrived')
+    card.querySelector('.skel-label').textContent = `Variant ${i + 1} · ready`
   })
 }
 
