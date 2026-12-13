@@ -131,9 +131,20 @@
     </ol>
   </section>
 
-  <section class="empty" id="emptyState">
-    <h2>Results show here</h2>
-    <p class="muted">Write a prompt, pick a paper size and press Generate. Each variant lands here at full resolution, ready to export or to use as the reference for an edit.</p>
+  <section class="empty guide" id="emptyState" aria-labelledby="guideTitle">
+    <h2 id="guideTitle">From an idea to a printed sheet</h2>
+    <ol class="guide-steps">
+      <li><b>Describe it</b><span>Write what you want on the left. Name the words that must appear, exactly as they should be spelled.</span></li>
+      <li><b>Pick a size and press Generate</b><span>Codex draws 1 to 4 versions. They show up here one by one, in about 4–10 minutes.</span></li>
+      <li><b>Choose the best one</b><span>For stickers, set <i>Cut line</i> to <i>Contour</i> and <i>Layout</i> to an A4 or A3 sheet. Every sticker gets its own cut line, sorted inside the cutting marks.</span></li>
+      <li><b>Export or Print…</b><span>Export makes the PDF for the cutter. Print… prints it here at true size — keep the scale at 100%.</span></li>
+    </ol>
+    <p class="guide-try">Not sure where to start? Fill in an example:</p>
+    <div class="guide-actions">
+      <button type="button" class="ghost" data-example="stickers">Sticker sheet</button>
+      <button type="button" class="ghost" data-example="poster">A3 poster</button>
+    </div>
+    <output id="exampleNote" class="muted small" hidden></output>
   </section>
 
   <section class="card" id="progressCard" hidden>

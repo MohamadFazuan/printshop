@@ -70,8 +70,26 @@ main {
   padding: 32px;
 }
 .empty p { max-width: 380px; margin: 0; }
-/* Gone as soon as any output card is showing. */
-.output:has(> .card:not([hidden])) .empty { display: none; }
+/* Gone as soon as a result or export card is showing. The setup card sits
+   above the guide instead: a new user needs both. */
+.output:has(> .card:not([hidden]):not(.setup)) .empty { display: none; }
+
+.guide { align-items: stretch; text-align: left; justify-content: flex-start; height: auto; }
+.guide h2 { margin: 0 0 16px; }
+.guide-steps { list-style: none; counter-reset: step; margin: 0 0 20px; padding: 0; display: grid; gap: 14px; }
+.guide-steps li { counter-increment: step; display: grid; grid-template-columns: 28px 1fr; column-gap: 12px; }
+.guide-steps li::before {
+  content: counter(step);
+  grid-row: span 2;
+  width: 28px; height: 28px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  display: grid; place-items: center;
+  font-weight: 600; font-size: 13px;
+}
+.guide-steps span { color: var(--muted); }
+.guide .guide-try { max-width: none; margin: 0 0 8px; }
+.guide-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 
 .card {
   border: 1px solid var(--line);

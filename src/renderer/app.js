@@ -1084,6 +1084,59 @@ for (const id of ['cutKind', 'cutOffset', 'sheet']) {
 }
 for (const id of ['landscape', 'customW', 'customH', 'customUnit']) $(id).addEventListener('change', updateCutPreview)
 
+// ---------------------------------------------------------------------------
+// Onboarding. The empty results pane walks a new user from a prompt to a
+// printed sheet; these fill the form with a setup that works first time.
+// ---------------------------------------------------------------------------
+
+const EXAMPLES = {
+  stickers: {
+    prompt: 'Sticker sheet of 6 different stickers for a Malaysian kopitiam: kopi, teh tarik, roti canai, nasi lemak, kaya toast and cendol. ' +
+      'Each sticker shows the food with its name in bold rounded letters and has a thick white die-cut border. ' +
+      'Plain white background, 2 columns and 3 rows, with clear space between the stickers.',
+    preset: 'a4',
+    cut: 'contour',
+    sheet: 'a4'
+  },
+  poster: {
+    prompt: 'A3 promotional poster for a weekend durian sale at a fruit stall. Headline "DURIAN MUSANG KING" and the price "RM45 / kg" in big bold letters, ' +
+      'a pile of opened durians, warm evening colours, space at the bottom for "Sabtu & Ahad, 5 – 10 malam".',
+    preset: 'a3',
+    cut: 'none'
+  }
+}
+
+function useExample (name) {
+  const example = EXAMPLES[name]
+  if (!example) return
+  $('prompt').value = example.prompt
+  $('preset').value = example.preset
+  $('landscape').checked = false
+  $('preset').dispatchEvent(new Event('change'))
+  const note = $('exampleNote')
+  if (example.cut !== 'none' && !isPro()) {
+    $('cutKind').value = 'none'
+    note.textContent = 'Filled in. Cut lines and sticker sheets need Pro, so this one prints as a plain A4 page. Press Generate when ready.'
+  } else {
+    $('cutKind').value = example.cut
+    if (example.sheet) {
+      $('sheet').value = example.sheet
+      $('sheetMarks').checked = true
+    }
+    note.textContent = example.cut === 'contour'
+      ? 'Filled in: A4, contour cut, A4 sheet with cutting marks. Change anything, then press Generate.'
+      : 'Filled in: A3, no cut line. Change anything, then press Generate.'
+  }
+  note.hidden = false
+  refresh()
+  refreshExportOptions()
+  $('prompt').focus()
+}
+
+for (const button of document.querySelectorAll('[data-example]')) {
+  button.addEventListener('click', () => useExample(button.dataset.example))
+}
+
 $('enhancePrompt').addEventListener('click', async () => {
   const button = $('enhancePrompt')
   const before = $('prompt').value

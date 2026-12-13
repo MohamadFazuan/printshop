@@ -1,5 +1,6 @@
 ## What's new
 
+- New users see a 4-step guide from idea to printed sheet, with Sticker sheet and A3 poster examples that fill in a working setup
 - Print straight from the app, at true size, with marks and header and without the cut line
 - Pictures appear one by one as Codex finishes each, and fade in instead of popping
 - New-version notice checks every 6 hours, marks Settings with a dot, and has Check now

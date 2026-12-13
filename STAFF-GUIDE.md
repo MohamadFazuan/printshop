@@ -42,6 +42,9 @@ Press **Export**, then **Open folder**.
 
 ### A sheet of different stickers
 
+New here? Before the first picture, the right side shows four steps and two example buttons. **Sticker sheet** fills in everything below for you.
+
+
 1. Write the prompt as a sheet, e.g. *"sticker sheet of 6 spice stickers, each with its name, die-cut white border"*, Size **A4**.
 2. Pick the picture you like.
 3. **Cut line** → **Contour (die-cut)**. **Layout** → **A4 sheet** (or A3). Tick **Cutting marks**.
