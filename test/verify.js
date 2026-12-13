@@ -14,6 +14,7 @@ const {
   watermarkTiles, watermarkSvg, pixelCanvas, EXPORT_FORMATS, CMYK_CAPABLE,
   upscalePlan, stickerLayout, stickerImageRect
 } = require('../src/core')
+const { codexVersionCheck, CODEX_TESTED, isNewerVersion, releaseHighlights, supportMessage, printPageSetup, isPrintCancel, settledFiles } = require('../src/core')
 const cutline = require('../src/cutline')
 const { PDFName, PDFDict } = require('pdf-lib')
 
@@ -274,6 +275,38 @@ test('causes that cannot change on a second attempt are all fatal', () => {
   ]) {
     assert.equal(classifyFailure(raw).fatal, true, raw)
   }
+})
+
+test('a Codex that rejects our flags is fatal and says to update Codex', () => {
+  for (const raw of [
+    "error: unexpected argument '--ignore-user-config' found",
+    'error: Found argument \'--ephemeral\' which wasn\'t expected, or isn\'t valid in this context',
+    'unknown option --sandbox'
+  ]) {
+    const verdict = classifyFailure(raw)
+    assert.equal(verdict.fatal, true, raw)
+    assert.match(verdict.message, /npm install -g @openai\/codex@latest/, raw)
+  }
+})
+
+test('Codex older than the tested version warns; same or newer does not', () => {
+  assert.equal(codexVersionCheck(`codex-cli ${CODEX_TESTED}`).status, 'ok')
+  assert.equal(codexVersionCheck('codex-cli 0.166.9', '0.167.0').status, 'old')
+  assert.match(codexVersionCheck('codex-cli 0.120.0', '0.167.0').message, /older than Printshop was tested with \(0\.167\.0\)/)
+  assert.equal(codexVersionCheck('codex-cli 0.167.1', '0.167.0').status, 'newer')
+  assert.equal(codexVersionCheck('codex-cli 1.0.0', '0.167.0').status, 'newer')
+  assert.equal(codexVersionCheck('codex-cli 0.200.0', '0.167.0').message, '')
+  assert.equal(codexVersionCheck('something else').status, 'unknown')
+  assert.equal(codexVersionCheck('').status, 'unknown')
+})
+
+test('the new-version notice fires only for a strictly later release', () => {
+  assert.equal(isNewerVersion('v1.2.0', '1.1.0'), true)
+  assert.equal(isNewerVersion('v1.10.0', '1.9.3'), true, 'compared as numbers, not text')
+  assert.equal(isNewerVersion('v1.1.0', '1.1.0'), false)
+  assert.equal(isNewerVersion('v1.0.9', '1.1.0'), false)
+  assert.equal(isNewerVersion('', '1.1.0'), false)
+  assert.equal(isNewerVersion('latest', '1.1.0'), false)
 })
 
 test('a one-off slip is worth a second attempt', () => {
@@ -550,6 +583,73 @@ test('parts close together share one outline; specks are dropped', () => {
   assert.equal(out.ignored, 1)
 })
 
+// Codex often answers "on plain white" with cream or a pale tint, and a
+// generated sticker sheet has every design already drawn with its own border.
+function tinted (rgba, [r, g, b]) {
+  for (let o = 0; o < rgba.length; o += 4) {
+    if (rgba[o] === 255) { rgba[o] = r; rgba[o + 1] = g; rgba[o + 2] = b }
+  }
+  return rgba
+}
+
+test('a contour finds the artwork on a cream background, not only on white', () => {
+  const w = 200
+  const rgba = tinted(canvasWithDiscs(w, w, [[100, 100, 40]]), [254, 245, 225])
+  assert.deepEqual(cutline.edgeColour(rgba, w, w), [254, 245, 225])
+  const mask = cutline.subjectMask(rgba, w, w)
+  let filled = 0
+  for (const v of mask) filled += v
+  // The disc, about π·40², and none of the cream around it.
+  near(filled / (Math.PI * 40 * 40), 1, 0.05)
+})
+
+test('a sticker drawn a shade lighter than its cream paper stays one piece', () => {
+  const w = 200
+  // A cream page, a 50 px light sticker border ringed by a tan outline, and the
+  // design inside it. The border differs from the paper by 15 in blue only.
+  const rgba = new Uint8Array(w * w * 4)
+  for (let y = 0; y < w; y++) {
+    for (let x = 0; x < w; x++) {
+      const d = Math.hypot(x - 100, y - 100)
+      const c = d <= 30 ? [40, 20, 10] : d <= 48 ? [254, 242, 210] : d <= 50 ? [221, 167, 103] : [254, 245, 225]
+      rgba.set([...c, 255], (y * w + x) * 4)
+    }
+  }
+  const mask = cutline.subjectMask(rgba, w, w)
+  // The whole sticker, drawn border included, is subject.
+  assert.equal(mask[100 * w + 100 + 40], 1)
+  assert.equal(mask[100 * w + 100 + 60], 0)
+})
+
+test('designs on a generated sheet each get their own cut', () => {
+  const w = 400
+  // Four designs well apart on cream, as a 2 × 2 sticker sheet comes back.
+  const rgba = tinted(canvasWithDiscs(w, w, [[100, 100, 60], [300, 100, 60], [100, 300, 60], [300, 300, 60]]), [254, 245, 225])
+  const mask = cutline.subjectMask(rgba, w, w)
+  const out = cutline.contourCutPath({ mask, width: w, height: w }, { x: 0, y: 0, width: 400, height: 400 }, 2 * cutline.MM)
+  assert.equal(out.pieces, 4)
+})
+
+test('designs drawn closer than twice the border keep cuts apart instead of merging', () => {
+  const w = 300
+  // At 1 pt per px a 2 mm border is 5.67 px, and grown and closed it reaches
+  // about 10 px out. A 15 px gap is wider than two borders (11 px), so these
+  // are two designs, but their grown borders would overlap: the space
+  // between them is split instead of the outlines merging.
+  const rgba = canvasWithDiscs(w, w, [[80, 150, 50], [195, 150, 50]])
+  const mask = cutline.subjectMask(rgba, w, w)
+  const out = cutline.contourCutPath({ mask, width: w, height: w }, { x: 0, y: 0, width: 300, height: 300 }, 2 * cutline.MM)
+  assert.equal(out.pieces, 2)
+  // No point of the left cut crosses into the right one's half.
+  const loops = []
+  let current = []
+  for (const c of out.path) {
+    if (c[0] === 'Z') { loops.push(current); current = [] } else current.push(c[1])
+  }
+  const [left, right] = loops.sort((a, b) => Math.min(...a) - Math.min(...b))
+  assert.ok(Math.max(...left) < Math.min(...right), 'the two cuts overlap')
+})
+
 test('a blank image refuses a contour cut instead of cutting nothing', () => {
   const w = 50
   const mask = cutline.subjectMask(new Uint8Array(w * w * 4).fill(255), w, w)
@@ -564,6 +664,21 @@ test('shape cuts land on the trim edge', () => {
   near(Math.min(...xs(circle)), 0)
   near(Math.max(...xs(circle)), 80)
   assert.throws(() => cutline.shapeCutPath('contour', 10, 10), /Not a shape/)
+})
+
+test('heart, star and hexagon cuts fill the trim box and close', () => {
+  for (const kind of ['heart', 'star', 'hexagon']) {
+    const path = cutline.shapeCutPath(kind, 90, 60)
+    const pts = path.filter((c) => c[0] !== 'Z')
+    const xs = pts.map((c) => c[1])
+    const ys = pts.map((c) => c[2])
+    near(Math.min(...xs), 0); near(Math.max(...xs), 90)
+    near(Math.min(...ys), 0); near(Math.max(...ys), 60)
+    assert.equal(path[0][0], 'M')
+    assert.equal(path[path.length - 1][0], 'Z')
+    assert.ok(cutline.CUT_KINDS.includes(kind))
+    assert.ok(cutline.cutBrief(kind).join(' ').includes(kind))
+  }
 })
 
 test('sheets tile the most stickers and keep the margins', () => {
@@ -858,6 +973,16 @@ test('a forged, tampered or foreign licence key is refused', () => {
   assert.throws(() => licence.signLicence({ email: '', tier: 'pro' }, privateKey), /email/)
 })
 
+test('a revoked key id is refused even though its signature is good', () => {
+  const { privateKey, pub } = testKeys()
+  const key = licence.signLicence({ email: 'a@b.co', tier: 'pro', id: 'dead0001' }, privateKey)
+  assert.equal(licence.verifyLicence(key, pub).id, 'dead0001')
+  assert.throws(() => licence.verifyLicence(key, pub, new Set(['dead0001'])), /withdrawn/)
+  assert.equal(licence.verifyLicence(key, pub, new Set(['other001'])).tier, 'pro')
+  // Every shipped entry has the shape scripts/licence.js issues.
+  for (const id of licence.REVOKED_IDS) assert.match(id, /^[0-9a-f]{8}$/)
+})
+
 test('Basic has no Pro features; Pro and Custom have all four', () => {
   assert.deepEqual(licence.TIERS.basic.features, [])
   for (const tier of ['pro', 'custom']) assert.deepEqual(licence.TIERS[tier].features, ['cut', 'sheets', 'upscale', 'cmyk'])
@@ -992,6 +1117,130 @@ test('on Windows a Codex binary must live under the user profile or Program File
   await assert.rejects(check('C:\\Users\\Public\\Programs-evil\\codex.exe'), /user folder or Program Files/)
 })
 
+// --- Generated sticker sheets ---------------------------------------------
+// Codex often draws a whole sheet of different stickers in one image. Printed
+// as one A4 "sticker" it cannot fit inside the cutting marks; laid out design
+// by design it can.
+
+// A sheet of `n` square designs, `side` pt each, drawn on a page in rows of 2.
+function drawnSheet (n, side) {
+  const parts = []
+  for (let i = 0; i < n; i++) {
+    const x = (i % 2) * (side + 10)
+    const y = 1000 - Math.floor(i / 2) * (side + 10) - side
+    parts.push({ path: cutline.roundedRectPath(x, y, side, side, 5), box: { x, y, w: side, h: side } })
+  }
+  return parts
+}
+
+test('designs on a generated sheet are read top row first, left to right', () => {
+  const parts = drawnSheet(4, 100)
+  const shuffled = [parts[3], parts[0], parts[2], parts[1]]
+  assert.deepEqual(cutline.readingOrder(shuffled).map((p) => parts.indexOf(p)), [0, 1, 2, 3])
+})
+
+test('a generated sheet lays every design inside the cutting marks, none overlapping', () => {
+  const margins = cutline.sheetMargins({ marks: true, header: true })
+  const L = cutline.designLayout(drawnSheet(6, 280), 'a4', { margins })
+  assert.equal(L.placements.length, 6)
+  // 2 × 280 pt does not fit across the free width of A4, so all shrink alike.
+  assert.ok(L.scale < 1 && L.scale > 0.3, `scale ${L.scale}`)
+  for (const p of L.placements) {
+    assert.ok(p.x >= margins.left - 0.01 && p.x + p.w <= L.pageW - margins.right + 0.01, 'outside the side margins')
+    assert.ok(p.y >= margins.bottom - 0.01 && p.y + p.h <= L.pageH - margins.top + 0.01, 'outside the top or bottom margin')
+  }
+  for (const a of L.placements) {
+    for (const b of L.placements) {
+      if (a === b) continue
+      const apart = a.x + a.w <= b.x + 0.01 || b.x + b.w <= a.x + 0.01 || a.y + a.h <= b.y + 0.01 || b.y + b.h <= a.y + 0.01
+      assert.ok(apart, `designs ${a.part} and ${b.part} overlap`)
+    }
+  }
+  // Reading order survives: the first design sits top left.
+  const first = L.placements.find((p) => p.part === 0)
+  assert.ok(L.placements.every((p) => p.y <= first.y + 0.01))
+})
+
+test('small designs keep their drawn size on the sheet', () => {
+  const L = cutline.designLayout(drawnSheet(4, 100), 'a4', { margins: cutline.sheetMargins({ marks: true }) })
+  assert.equal(L.scale, 1)
+})
+
+test('a generated A4 sticker sheet becomes a printable A4 with marks and one cut per design', async () => {
+  const image = fs.readFileSync(path.join(__dirname, '..', 'build', 'icon.png'))
+  const size = { w: 210, h: 297, unit: 'mm' }
+  const { wPt, hPt } = sizeToPoints(size)
+  // As traced off a full A4 image, before laying out: too big to tile.
+  const parts = drawnSheet(6, 270).map((p) => ({ ...p, path: cutline.roundedRectPath(p.box.x, p.box.y - 150, 270, 270, 5), box: { ...p.box, y: p.box.y - 150 } }))
+  const cut = {
+    kind: 'contour',
+    sheet: 'a4',
+    marks: true,
+    bleedPt: cutline.BLEED_PT,
+    imageRect: { x: 0, y: 0, width: wPt, height: hPt },
+    path: parts.flatMap((p) => p.path),
+    parts
+  }
+  const L = stickerLayout(size, cut)
+  assert.equal(L.count, 6)
+  assert.equal(L.marks.length > 0, true)
+  const bytes = await buildPdf(image, size, 'fill', null, 'rgb', cut)
+  const page = (await PDFDocument.load(bytes)).getPage(0)
+  near(page.getSize().width, 210 * cutline.MM, 0.05)
+  near(page.getSize().height, 297 * cutline.MM, 0.05)
+  const spaces = page.node.Resources().lookup(PDFName.of('ColorSpace'))
+  assert.ok(spaces && spaces.get(PDFName.of('CutContour')), 'no CutContour line')
+  // Without the designs the same job cannot fit inside the marks at all.
+  assert.throws(() => stickerLayout(size, { ...cut, parts: undefined }), /too big/)
+})
+
+// --- Print -----------------------------------------------------------------
+// Print sends the export PDF to an ordinary printer: true size, no cut stroke.
+
+test('a print sheet keeps marks and stickers but leaves the CutContour line off', async () => {
+  const image = fs.readFileSync(path.join(__dirname, '..', 'build', 'icon.png'))
+  const size = { w: 50, h: 50, unit: 'mm' }
+  const { wPt, hPt } = sizeToPoints(size)
+  const cut = { kind: 'circle', sheet: 'a4', marks: true, bleedPt: cutline.BLEED_PT, path: cutline.shapeCutPath('circle', wPt, hPt) }
+  const hasCutInk = async (bytes) => {
+    const page = (await PDFDocument.load(bytes)).getPage(0)
+    const spaces = page.node.Resources().lookup(PDFName.of('ColorSpace'))
+    return Boolean(spaces && spaces.get(PDFName.of('CutContour')))
+  }
+  const forCutter = await buildPdf(image, size, 'fill', null, 'rgb', cut)
+  const forPrinter = await buildPdf(image, size, 'fill', null, 'rgb', cut, { cutLine: false })
+  assert.equal(await hasCutInk(forCutter), true)
+  assert.equal(await hasCutInk(forPrinter), false)
+  const page = (await PDFDocument.load(forPrinter)).getPage(0)
+  near(page.getSize().width, 210 * cutline.MM, 0.05)
+  near(page.getSize().height, 297 * cutline.MM, 0.05)
+})
+
+test('print page size is in microns, portrait order, with the orientation', () => {
+  const a4 = printPageSetup(210 * cutline.MM, 297 * cutline.MM)
+  assert.deepEqual(a4, { pageSize: { width: 210000, height: 297000 }, landscape: false })
+  const banner = printPageSetup(sizeToPoints({ w: 10, h: 2, unit: 'ft' }).wPt, sizeToPoints({ w: 10, h: 2, unit: 'ft' }).hPt)
+  assert.deepEqual(banner, { pageSize: { width: 609600, height: 3048000 }, landscape: true })
+})
+
+test('closing the print dialog is not reported as a failure', () => {
+  assert.equal(isPrintCancel('Print job canceled'), true)
+  assert.equal(isPrintCancel('cancelled'), true)
+  assert.equal(isPrintCancel('Print job failed'), false)
+  assert.equal(isPrintCancel(undefined), false)
+})
+
+// --- Live images ------------------------------------------------------------
+
+test('a variant shows during generation only once its file stops growing', () => {
+  const first = settledFiles(new Map(), [{ name: '01.png', size: 4000 }])
+  assert.deepEqual(first, [], 'first sighting may be half written')
+  const prev = new Map([['01.png', 4000], ['02.png', 100]])
+  const now = [{ name: '02.png', size: 900 }, { name: '01.png', size: 4000 }, { name: '03.png', size: 0 }]
+  assert.deepEqual(settledFiles(prev, now), ['01.png'])
+  assert.deepEqual(settledFiles(new Map([['02.png', 900], ['01.png', 4000]]), now), ['01.png', '02.png'], 'sorted, so tiles keep their order')
+})
+
 // --- Runner ----------------------------------------------------------------
 
 ;(async () => {
@@ -1008,3 +1257,18 @@ test('on Windows a Codex binary must live under the user profile or Program File
   console.log(`\n${tests.length - failed}/${tests.length} passed`)
   process.exit(failed ? 1 : 0)
 })()
+
+test('the update notice shows only the What\'s new bullets of a release', () => {
+  const body = "## What's new\n\n- Heart **cuts**\n* Simpler size\n\n## Install\n- Open Anyway"
+  assert.deepEqual(releaseHighlights(body), ['Heart cuts', 'Simpler size'])
+  assert.deepEqual(releaseHighlights('- no heading, nothing shown'), [])
+  assert.deepEqual(releaseHighlights(null), [])
+  assert.equal(releaseHighlights("## What's new\n" + '- x\n'.repeat(10)).length, 4)
+})
+
+test('a support message carries the diagnostics and stays link-sized', () => {
+  const bug = supportMessage('bug', 'Printshop 1.2.0')
+  assert.ok(bug.includes('masalah') && bug.endsWith('Printshop 1.2.0'))
+  assert.ok(supportMessage('request', 'd').includes('cadangan'))
+  assert.ok(supportMessage('bug', 'x'.repeat(5000)).length < 1700)
+})

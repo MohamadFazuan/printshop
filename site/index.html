@@ -217,12 +217,12 @@
       <tr><th><span class="ms">Sistem</span><span class="en">System</span></th><td>macOS (Apple Silicon, Intel) · Windows x64</td></tr>
       <tr><th><span class="ms">Lesen</span><span class="en">Licence</span></th><td><span class="ms">Bayar sekali, 1 komputer. Kunci disemak dalam komputer, luar talian.</span><span class="en">Paid once, 1 computer. The key is checked on your computer, offline.</span></td></tr>
       <tr><th><span class="ms">Penjana imej</span><span class="en">Image engine</span></th><td><span class="ms">Codex CLI, log masuk dengan akaun ChatGPT anda. Tiada kunci API.</span><span class="en">Codex CLI, signed in with your ChatGPT account. No API key.</span></td></tr>
-      <tr><th><span class="ms">Saiz</span><span class="en">Sizes</span></th><td><span class="ms">65 pratetap: ISO A0–A7, B0–B5, US, foto, kad, stiker, format besar, papan tanda, baju. Atau saiz sendiri.</span><span class="en">65 presets: ISO A0–A7, B0–B5, US, photo, cards, stickers, large format, signage, apparel. Or custom.</span></td></tr>
+      <tr><th><span class="ms">Saiz</span><span class="en">Sizes</span></th><td><span class="ms">17 saiz harian: A6–A3, flyer DL, kad nama, foto 4R, stiker, poster A2–A0, roll-up, bunting, banner. Atau apa-apa saiz sendiri.</span><span class="en">17 everyday sizes: A6–A3, DL flyer, business card, 4R photo, stickers, A2–A0 posters, roll-up, bunting, banner. Or any custom size.</span></td></tr>
       <tr><th><span class="ms">Warna</span><span class="en">Colour</span></th><td>RGB · CMYK (ICC)</td></tr>
       <tr><th><span class="ms">Format</span><span class="en">Formats</span></th><td>PDF · PNG · JPEG · TIFF <span class="muted"><span class="ms">(garis potong: PDF sahaja)</span><span class="en">(cut lines: PDF only)</span></span></td></tr>
       <tr><th><span class="ms">Besarkan</span><span class="en">Upscale</span></th><td><span class="ms">Real-ESRGAN pada GPU, sehingga 4×, luar talian</span><span class="en">Real-ESRGAN on the GPU, up to 4×, offline</span></td></tr>
-      <tr><th><span class="ms">Garis potong</span><span class="en">Cut line</span></th><td class="mono">CutContour · 0.25 pt · overprint · <span class="ms">kontur 1/2/3 mm · segi empat · bucu bulat · bulatan</span><span class="en">contour 1/2/3 mm · rectangle · rounded · circle</span></td></tr>
-      <tr><th><span class="ms">Susun atur</span><span class="en">Layout</span></th><td><span class="ms">Satu stiker · A4 · A3 · A3+</span><span class="en">Single sticker · A4 · A3 · A3+</span></td></tr>
+      <tr><th><span class="ms">Garis potong</span><span class="en">Cut line</span></th><td class="mono">CutContour · 0.25 pt · overprint · <span class="ms">kontur 1/2/3 mm · segi empat · bucu bulat · bulatan · hati · bintang · heksagon</span><span class="en">contour 1/2/3 mm · rectangle · rounded · circle · heart · star · hexagon</span></td></tr>
+      <tr><th><span class="ms">Susun atur</span><span class="en">Layout</span></th><td><span class="ms">Satu stiker · A4 · A3 · A3+, dengan tanda potong dan kepala kedai. Satu imej berisi banyak stiker disusun mengikut baris.</span><span class="en">Single sticker · A4 · A3 · A3+, with cutting marks and a shop header. One image holding many stickers is sorted into rows.</span></td></tr>
     </table>
   </section>
 
@@ -307,7 +307,7 @@
       </details>
       <details>
         <summary><span class="ms">Mesin potong saya boleh baca garis potong?</span><span class="en">Will my cutter read the cut line?</span></summary>
-        <div><p class="ms">Garis ialah warna spot bernama CutContour, ditetapkan overprint. Itu nama yang dicari VersaWorks, Mimaki, Summa, Graphtec Cutting Master dan Flexi. Tanda daftar ditambah oleh perisian mesin anda. Cetak satu helai ujian dulu sebelum run besar.</p><p class="en">The line is a spot colour named CutContour, set to overprint. That is the name VersaWorks, Mimaki, Summa, Graphtec Cutting Master and Flexi look for. Registration marks are added by your cutter software. Run one test sheet before a big job.</p></div>
+        <div><p class="ms">Garis ialah warna spot bernama CutContour, ditetapkan overprint. Itu nama yang dicari VersaWorks, Mimaki, Summa, Graphtec Cutting Master dan Flexi. Printshop boleh lukis tanda potong pada helaian (gaya plugin CorelDRAW Teneth CutterPro), dengan jarak dari tepi yang anda tetapkan; untuk mesin lain, matikan dan biar perisian mesin tambah. Cetak satu helai ujian dulu sebelum run besar.</p><p class="en">The line is a spot colour named CutContour, set to overprint. That is the name VersaWorks, Mimaki, Summa, Graphtec Cutting Master and Flexi look for. Printshop can draw cutting marks on the sheet (as the Teneth CutterPro CorelDRAW plugin draws them), at the distance from the edge you set; for other cutters, turn them off and let the cutter software add its own. Run one test sheet before a big job.</p></div>
       </details>
       <details>
         <summary><span class="ms">Boleh buat banner besar?</span><span class="en">Can it do large banners?</span></summary>
@@ -315,9 +315,44 @@
       </details>
       <details>
         <summary><span class="ms">Kenapa macOS atau Windows beri amaran?</span><span class="en">Why does macOS or Windows show a warning?</span></summary>
-        <div><p class="ms">Versi semasa belum ditandatangani secara digital. Pada Mac: klik kanan aplikasi, pilih Open, kemudian Open sekali lagi. Pada Windows: More info, kemudian Run anyway. Sekali sahaja.</p><p class="en">The current build is not code-signed yet. On a Mac: right-click the app, choose Open, then Open again. On Windows: More info, then Run anyway. Once only.</p></div>
+        <div><p class="ms">Versi semasa belum ditandatangani secara digital. Pada Mac: tekan Done, kemudian buka System Settings &rarr; Privacy &amp; Security, tatal ke bawah dan tekan Open Anyway. Pada Windows: More info, kemudian Run anyway. Sekali sahaja.</p><p class="en">The current build is not code-signed yet. On a Mac: click Done, then open System Settings &rarr; Privacy &amp; Security, scroll down and click Open Anyway. On Windows: More info, then Run anyway. Once only.</p></div>
       </details>
     </div>
+  </section>
+
+  <section class="wrap section" id="peta-jalan">
+    <div class="section__head">
+      <h2 class="ms">Peta jalan</h2>
+      <h2 class="en">Roadmap</h2>
+      <p class="ms">Apa yang baru, apa yang seterusnya, dan apa yang kami sedang timbang. Lesen sekali bayar termasuk kemas kini ini.</p>
+      <p class="en">What is new, what is next, and what we are weighing up. A one-time licence includes these updates.</p>
+    </div>
+    <ol class="road">
+      <li class="road__col road__col--done">
+        <p class="road__tag mono"><span class="ms">Siap · v1.2</span><span class="en">Shipped · v1.2</span></p>
+        <ul>
+          <li><b class="ms">Cetak terus dari aplikasi</b><b class="en">Print straight from the app</b><span class="ms">Saiz sebenar, dengan tanda potong dan kepala kedai.</span><span class="en">True size, with cutting marks and the shop header.</span></li>
+          <li><b class="ms">Satu imej, banyak stiker</b><b class="en">One image, many stickers</b><span class="ms">Setiap reka bentuk dapat garis potong sendiri dan disusun dalam tanda potong, walaupun latar krim atau berwarna.</span><span class="en">Each design gets its own cut line and is sorted inside the cutting marks, even on a cream or tinted background.</span></li>
+          <li><b class="ms">Potongan hati, bintang, heksagon</b><b class="en">Heart, star and hexagon cuts</b></li>
+          <li><b class="ms">Panduan mula dan contoh</b><b class="en">Start guide and examples</b><span class="ms">Empat langkah dari idea ke helaian bercetak.</span><span class="en">Four steps from an idea to a printed sheet.</span></li>
+        </ul>
+      </li>
+      <li class="road__col road__col--next">
+        <p class="road__tag mono"><span class="ms">Seterusnya</span><span class="en">Next</span></p>
+        <ul>
+          <li><b class="ms">Aplikasi bertandatangan digital</b><b class="en">Code-signed apps</b><span class="ms">Tiada lagi amaran macOS atau Windows semasa pasang.</span><span class="en">No more macOS or Windows warning when installing.</span></li>
+          <li><b class="ms">Kemas kini satu klik</b><b class="en">One-click updates</b><span class="ms">Sekarang aplikasi beritahu bila ada versi baharu; nanti ia pasang sendiri.</span><span class="en">Today the app tells you when a new version is out; next, it installs it for you.</span></li>
+        </ul>
+      </li>
+      <li class="road__col road__col--maybe">
+        <p class="road__tag mono"><span class="ms">Dalam pertimbangan</span><span class="en">Under consideration</span></p>
+        <ul>
+          <li><b class="ms">Sejarah kerja</b><b class="en">Job history</b><span class="ms">Buka semula kerja lama dan eksport sekali lagi.</span><span class="en">Reopen an old job and export it again.</span></li>
+          <li><b class="ms">PDF berbilang muka</b><b class="en">Multi-page PDFs</b><span class="ms">Menu, buku kecil, kad dua muka.</span><span class="en">Menus, booklets, double-sided cards.</span></li>
+        </ul>
+        <a class="btn road__ask" href="https://wa.me/60137129937?text=Salam%2C%20saya%20ada%20cadangan%20ciri%20untuk%20Printshop%3A%20"><span class="ms">Cadangkan ciri di WhatsApp</span><span class="en">Suggest a feature on WhatsApp</span></a>
+      </li>
+    </ol>
   </section>
 
   <section class="wrap section download" id="muat-turun">
@@ -325,18 +360,18 @@
       <h2 class="ms">Cetak stiker pertama petang ini.</h2>
       <h2 class="en">Print your first sticker this afternoon.</h2>
       <div class="download__btns">
-        <a class="btn btn--solid" data-dl="mac-arm" href="https://github.com/MohamadFazuan/printshop/releases/download/v1.1.0/Printshop-1.1.0-arm64.dmg" download>macOS <span class="btn__sub">Apple Silicon</span></a>
-        <a class="btn btn--solid" data-dl="mac-intel" href="https://github.com/MohamadFazuan/printshop/releases/download/v1.1.0/Printshop-1.1.0.dmg" download>macOS <span class="btn__sub">Intel</span></a>
-        <a class="btn btn--solid" data-dl="win" href="https://github.com/MohamadFazuan/printshop/releases/download/v1.1.0/Printshop.Setup.1.1.0.exe" download>Windows <span class="btn__sub">64-bit</span></a>
+        <a class="btn btn--solid" data-dl="mac-arm" href="https://github.com/MohamadFazuan/printshop/releases/download/v1.2.0/Printshop-1.2.0-arm64.dmg" download>macOS <span class="btn__sub">Apple Silicon</span></a>
+        <a class="btn btn--solid" data-dl="mac-intel" href="https://github.com/MohamadFazuan/printshop/releases/download/v1.2.0/Printshop-1.2.0.dmg" download>macOS <span class="btn__sub">Intel</span></a>
+        <a class="btn btn--solid" data-dl="win" href="https://github.com/MohamadFazuan/printshop/releases/download/v1.2.0/Printshop.Setup.1.2.0.exe" download>Windows <span class="btn__sub">64-bit</span></a>
       </div>
     </div>
-    <p class="download__meta"><span data-dl-version>v1.1.0</span> · <span class="ms">Tak pasti Mac anda? Menu Apple &rarr; About This Mac. "Chip Apple M" = Apple Silicon.</span><span class="en">Not sure which Mac? Apple menu &rarr; About This Mac. "Chip Apple M" means Apple Silicon.</span> · <a href="https://github.com/MohamadFazuan/printshop/releases/latest"><span class="ms">Semua versi</span><span class="en">All versions</span></a></p>
+    <p class="download__meta"><span data-dl-version>v1.2.0</span> · <span class="ms">Tak pasti Mac anda? Menu Apple &rarr; About This Mac. "Chip Apple M" = Apple Silicon.</span><span class="en">Not sure which Mac? Apple menu &rarr; About This Mac. "Chip Apple M" means Apple Silicon.</span> · <a href="https://github.com/MohamadFazuan/printshop/releases/latest"><span class="ms">Semua versi</span><span class="en">All versions</span></a></p>
     <p class="download__note"><span class="ms">Lepas pasang, masukkan kunci lesen anda, kemudian buka Settings dan tekan <b>Sign in to Codex</b>. Itu sahaja persediaan.</span><span class="en">After installing, enter your licence key, then open Settings and press <b>Sign in to Codex</b>. That is the whole setup.</span></p>
   </section>
 </main>
 
 <footer class="wrap colophon">
-  <p><span class="ms">Printshop 1.1 oleh OC Global Tech, Malaysia. Dibina dengan Electron, pdf-lib, sharp dan Real-ESRGAN. Imej dijana tertakluk kepada polisi penggunaan OpenAI.</span><span class="en">Printshop 1.1 by OC Global Tech, Malaysia. Built with Electron, pdf-lib, sharp and Real-ESRGAN. Generated artwork is subject to OpenAI's usage policies.</span> <a href="privacy.html"><span class="ms">Privasi</span><span class="en">Privacy</span></a> · <a href="terms.html"><span class="ms">Terma</span><span class="en">Terms</span></a> · <a href="https://github.com/MohamadFazuan/printshop">GitHub</a></p>
+  <p><span class="ms">Printshop 1.2 oleh OC Global Tech, Malaysia. Dibina dengan Electron, pdf-lib, sharp dan Real-ESRGAN. Imej dijana tertakluk kepada polisi penggunaan OpenAI.</span><span class="en">Printshop 1.2 by OC Global Tech, Malaysia. Built with Electron, pdf-lib, sharp and Real-ESRGAN. Generated artwork is subject to OpenAI's usage policies.</span> <a href="privacy.html"><span class="ms">Privasi</span><span class="en">Privacy</span></a> · <a href="terms.html"><span class="ms">Terma</span><span class="en">Terms</span></a> · <a href="https://github.com/MohamadFazuan/printshop">GitHub</a></p>
 </footer>
 
 <script>
@@ -363,7 +398,7 @@
 })();
 </script>
 <script>
-// Static hrefs point at v1.1.0 so buttons work offline/rate-limited; upgrade to newest release when the API answers.
+// Static hrefs point at v1.2.0 so buttons work offline/rate-limited; upgrade to newest release when the API answers.
 (function () {
   if (!window.fetch) return;
   var match = {

@@ -70,8 +70,26 @@ main {
   padding: 32px;
 }
 .empty p { max-width: 380px; margin: 0; }
-/* Gone as soon as any output card is showing. */
-.output:has(> .card:not([hidden])) .empty { display: none; }
+/* Gone as soon as a result or export card is showing. The setup card sits
+   above the guide instead: a new user needs both. */
+.output:has(> .card:not([hidden]):not(.setup)) .empty { display: none; }
+
+.guide { align-items: stretch; text-align: left; justify-content: flex-start; height: auto; }
+.guide h2 { margin: 0 0 16px; }
+.guide-steps { list-style: none; counter-reset: step; margin: 0 0 20px; padding: 0; display: grid; gap: 14px; }
+.guide-steps li { counter-increment: step; display: grid; grid-template-columns: 28px 1fr; column-gap: 12px; }
+.guide-steps li::before {
+  content: counter(step);
+  grid-row: span 2;
+  width: 28px; height: 28px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  display: grid; place-items: center;
+  font-weight: 600; font-size: 13px;
+}
+.guide-steps span { color: var(--muted); }
+.guide .guide-try { max-width: none; margin: 0 0 8px; }
+.guide-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 
 .card {
   border: 1px solid var(--line);
@@ -215,8 +233,8 @@ button.small { padding: 4px 10px; font-size: 12px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }
 .exportopts { display: flex; flex-wrap: wrap; column-gap: 28px; }
 .thumb-wrap { position: relative; }
-.thumb { border: 1px solid var(--line); border-radius: 8px; padding: 0; overflow: hidden; background: #fafafa; cursor: pointer; width: 100%; }
-.thumb img { display: block; width: 100%; height: auto; }
+.thumb { position: relative; border: 1px solid var(--line); border-radius: 8px; padding: 0; overflow: hidden; background: #fafafa; cursor: pointer; width: 100%; display: block; }
+.thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .thumb.selected { outline: 3px solid var(--ink); outline-offset: 2px; }
 .reuse { width: 100%; margin-top: 6px; }
 
@@ -251,13 +269,124 @@ button.small { padding: 4px 10px; font-size: 12px; }
   font-size: 12px;
 }
 .lightbox-bar button { background: transparent; color: #f2f2f2; border-color: rgba(255, 255, 255, 0.35); }
-.lightbox img {
+.lightbox-stage {
+  position: relative;
   flex: 1;
   min-height: 0;
-  object-fit: contain;
-  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.lightbox-stage img {
   max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
   background: #fff;
+}
+.lightbox-stage .spinner { display: none; }
+.lightbox-stage.loading .spinner { display: block; }
+
+/* Image loading: a shimmer in the picture's shape until it has decoded, then
+   a short fade. The shimmer lives on the holder, the fade on the img. */
+.loading {
+  background-color: #f0f0ee;
+  background-image: linear-gradient(100deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.75) 50%, rgba(255, 255, 255, 0) 70%);
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+@keyframes shimmer {
+  0% { background-position: 140% 0; }
+  100% { background-position: -40% 0; }
+}
+.loading img { opacity: 0; }
+.loaded img { opacity: 1; transition: opacity 0.35s ease, transform 0.35s ease; }
+.thumb.loading img, .live-tile.loading img { transform: scale(0.985); }
+.lightbox-stage.loading { background: none; animation: none; }
+.failed { background: #f6f6f4; }
+.failed img { visibility: hidden; }
+.thumb.failed::after, .live-tile.failed::after {
+  content: "Could not show this image";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Placeholders while Codex draws: one per variant, filled as each lands. */
+.grid.live { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin: 4px 0 14px; align-items: start; }
+.live-tile {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  max-height: 300px;
+}
+
+/* Skeleton card: the shape of a result before it exists. Shimmer is stronger
+   than the image-load one so a long wait never reads as an empty grey box. */
+.skeleton-card { display: grid; gap: 8px; }
+.skeleton-card .live-tile.loading,
+.skeleton-card:not(.arrived) .skel-line {
+  background-color: #e9e8e4;
+  background-image: linear-gradient(100deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.9) 50%, rgba(255, 255, 255, 0) 70%);
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  animation: shimmer 1.6s ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+}
+.skel-art {
+  position: absolute;
+  inset: 12%;
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  gap: 8%;
+  justify-items: center;
+}
+.skel-art .skel-block { width: 100%; border-radius: 10px; background: rgba(255, 255, 255, 0.55); }
+.skel-art .skel-line { height: 10px; width: 55%; border-radius: 5px; background: rgba(255, 255, 255, 0.55); animation: none; }
+.skel-art .skel-line.wide { width: 80%; height: 14px; }
+.skeleton-caption { display: grid; gap: 6px; }
+.skeleton-caption .skel-line { display: block; height: 30px; border-radius: 6px; }
+.skeleton-card.arrived .skeleton-caption .skel-line { background: var(--panel); transition: background 0.35s ease; }
+.skel-label { font-size: 12px; color: var(--muted); }
+.skeleton-card.arrived .skel-label { color: var(--ink); }
+.live-tile img { display: block; width: 100%; height: 100%; object-fit: contain; background: #fff; }
+
+.spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border: 3px solid rgba(255, 255, 255, 0.25);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* New version available: a dot on the Settings button. */
+#openSettings { position: relative; }
+.update-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d14b00;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading, .spinner, .bar-fill.indeterminate,
+  .skeleton-card .live-tile.loading, .skeleton-card .skel-line { animation: none; }
+  .loaded img, .bar-fill { transition: none; }
+  .thumb.loading img, .live-tile.loading img { transform: none; }
 }
 
 .overlay {
@@ -377,3 +506,15 @@ button.link { background: none; border: 0; padding: 0; color: inherit; text-deco
 .steps .tick { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; font-size: 12px; color: var(--muted); }
 .steps li.done .tick { background: var(--ink); border-color: var(--ink); color: #fff; }
 .steps li.done b { color: var(--muted); font-weight: 400; }
+
+/* Codex install steps in Settings, shown only while Codex is missing. */
+.install-help { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 8px 0 12px; background: var(--panel); }
+.install-help p { margin: 0 0 6px; }
+.install-help ol { margin: 0; padding-left: 20px; }
+.install-help li { margin: 6px 0; }
+.copyline { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.copyline code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: all; }
+.banner.update { color: var(--ink); align-items: flex-start; }
+.update-body { display: flex; flex-direction: column; gap: 4px; }
+.update-list { margin: 0; padding-left: 18px; color: var(--muted); }
+.reference.loading { border-radius: 6px; }

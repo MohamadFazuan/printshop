@@ -1,11 +1,10 @@
 'use strict'
 
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, net, protocol, Notification } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs/promises')
 const os = require('node:os')
 const crypto = require('node:crypto')
-const { pathToFileURL } = require('node:url')
 const { execFile, spawn } = require('node:child_process')
 const { promisify } = require('node:util')
 const QRCode = require('qrcode')
@@ -100,8 +99,9 @@ const {
   PT_PER_UNIT, UNITS, SIZE_PRESETS,
   EXPORT_FORMATS, COLOUR_SPACES, CMYK_CAPABLE,
   renderSizeFor, aspectFor, pngSize, sizeToPoints, buildPdf, slugify, today,
-  watermarkSvg, pixelCanvas, clip, classifyFailure, generateInstruction, upscalePlan,
-  stickerImageRect, stickerLayout, buildHeaderProof, headerPreview, HEADER_LAYOUTS
+  watermarkSvg, pixelCanvas, clip, classifyFailure, codexVersionCheck, CODEX_TESTED, isNewerVersion, releaseHighlights, supportMessage, generateInstruction, upscalePlan,
+  stickerImageRect, stickerLayout, placedDesign, buildHeaderProof, headerPreview, HEADER_LAYOUTS,
+  printPageSetup, isPrintCancel, settledFiles
 } = require('./core')
 const {
   CUT_KINDS, CUT_LABELS, BLEED_PT, MM, CONTOUR_OFFSETS_MM, DEFAULT_OFFSET_MM, SHEETS,
@@ -109,7 +109,7 @@ const {
   clampInset, MARK_INSET_PT, MARK_INSET_MIN_MM, MARK_INSET_MAX_MM, clampHeaderHeight, SHEETS: SHEET_SIZES
 } = require('./cutline')
 const { verifyLicence, featuresForCut, featuresForExport, assertAllowed, WHATSAPP } = require('./licence')
-const { isJobVariant, checkCodexBinary } = require('./guard')
+const { isJobVariant, isInside, checkCodexBinary } = require('./guard')
 
 // ---------------------------------------------------------------------------
 // Job folders made this session. Every handler that reads, writes beside or
@@ -156,16 +156,27 @@ async function readConfig () {
 // ---------------------------------------------------------------------------
 
 let licence = null
+// Why the saved key no longer unlocks the app (revoked, or from a newer
+// version), so the licence screen can say so instead of just asking again.
+let savedLicenceProblem = null
 
 function licencePath () {
   return path.join(app.getPath('userData'), 'licence.key')
 }
 
 async function loadLicence () {
+  licence = null
+  savedLicenceProblem = null
+  let text
   try {
-    licence = verifyLicence(await fs.readFile(licencePath(), 'utf8'))
+    text = await fs.readFile(licencePath(), 'utf8')
   } catch {
-    licence = null
+    return
+  }
+  try {
+    licence = verifyLicence(text)
+  } catch (error) {
+    savedLicenceProblem = error.message
   }
 }
 
@@ -190,11 +201,16 @@ async function writeConfig (config) {
 // IPC
 // ---------------------------------------------------------------------------
 
+// The most recent error any handler returned, for Copy diagnostics. A shop
+// reports a problem after the fact, when the message is no longer on screen.
+let lastError = null
+
 function handle (channel, fn) {
   ipcMain.handle(channel, async (_event, payload) => {
     try {
       return { ok: true, data: await fn(payload ?? {}) }
     } catch (error) {
+      if (!error.cancelled) lastError = { channel, message: error.message || String(error), at: new Date() }
       // Verbatim — a swallowed billing or content-policy error looks like a crash.
       return { ok: false, error: error.message || String(error) }
     }
@@ -272,7 +288,10 @@ const CODEX_CANDIDATES = process.platform === 'win32'
   ? [
       vendorExe(path.join(process.env.APPDATA || '', 'npm')),
       path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WinGet', 'Links', 'codex.exe'),
-      path.join(process.env.LOCALAPPDATA || '', 'Programs', 'codex', 'codex.exe')
+      path.join(process.env.LOCALAPPDATA || '', 'Programs', 'codex', 'codex.exe'),
+      // OpenAI's standalone installer (install.ps1). It adds this folder to the
+      // user PATH, but an app already running keeps the PATH it started with.
+      path.join(process.env.LOCALAPPDATA || '', 'Programs', 'OpenAI', 'Codex', 'bin', 'codex.exe')
     ]
   : [
       '/opt/homebrew/bin/codex',
@@ -334,7 +353,8 @@ async function findCodex (override) {
       tried.add(bin)
       try {
         const { stdout } = await execFileAsync(bin, ['--version'], { timeout: 10000 })
-        return { bin, version: stdout.trim() }
+        const version = stdout.trim()
+        return { bin, version, check: codexVersionCheck(version) }
       } catch { /* next candidate */ }
     }
   }
@@ -392,12 +412,25 @@ async function generateViaCodex ({ prompt, size, count, jobDir, codexBin, refere
 
   // Files landing on disk is the only honest measure of how far along we are —
   // Codex's own chatter says nothing about how many images remain.
+  // Each finished image also goes to the screen as it lands, so the wait shows
+  // real pictures arriving rather than a bar alone. Only settled files: one
+  // whose size has not changed since the last poll is done being written.
   let seen = 0
+  let shown = ''
+  let sizes = new Map()
   const poll = setInterval(async () => {
-    const found = (await pngs()).length
-    if (found !== seen) {
-      seen = found
-      emitProgress({ phase: 'image', done: found, total: count })
+    const names = await pngs()
+    const entries = await Promise.all(names.map(async (name) => ({
+      name,
+      size: await fs.stat(path.join(jobDir, name)).then((st) => st.size, () => 0)
+    })))
+    const ready = settledFiles(sizes, entries)
+    sizes = new Map(entries.map((e) => [e.name, e.size]))
+    const key = ready.join('|')
+    if (names.length !== seen || key !== shown) {
+      seen = names.length
+      shown = key
+      emitProgress({ phase: 'image', done: names.length, total: count, urls: ready.map((name) => mediaUrl(path.join(jobDir, name))) })
     }
   }, 1500)
 
@@ -489,6 +522,18 @@ async function generateViaCodex ({ prompt, size, count, jobDir, codexBin, refere
   }
   return { files, shortfall: count - files.length, reason: fatalMessage || lastMessage, timedOut, cancelled }
 }
+
+// OpenAI's own one-line installers, which need no Node.js. Shown in Settings
+// when Codex is missing; the shop pastes it into Terminal or PowerShell. The
+// app only copies the text: it never downloads or runs an installer itself.
+const CODEX_INSTALL = process.platform === 'win32'
+  ? { shell: 'PowerShell', command: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"' }
+  : { shell: 'Terminal', command: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' }
+
+handle('codex:installCommand', async ({ copy } = {}) => {
+  if (copy) clipboard.writeText(CODEX_INSTALL.command)
+  return { ...CODEX_INSTALL, platform: process.platform }
+})
 
 handle('codex:detect', async () => {
   const config = await readConfig()
@@ -612,6 +657,7 @@ handle('settings:save', async (payload) => {
   }
   if (typeof iccPath === 'string') config.iccPath = iccPath.trim()
   if (typeof watermarkText === 'string') config.watermarkText = watermarkText
+  if (typeof payload.checkUpdates === 'boolean') config.checkUpdates = payload.checkUpdates
   await writeConfig(config)
   return true
 })
@@ -705,9 +751,10 @@ const MAX_REFERENCE_BYTES = 20 * 1024 * 1024
 
 async function describeReference (file) {
   const { width, height, bytes } = await assertReadable(file)
+  mediaFiles.add(await fs.realpath(file))
   return {
     path: file,
-    url: pathToFileURL(file).href,
+    url: mediaUrl(file),
     name: path.basename(file),
     width,
     height,
@@ -871,7 +918,7 @@ handle('image:generate', async ({ prompt, size, count, referencePaths, reference
   return {
     jobDir,
     files,
-    urls: files.map((file) => pathToFileURL(file).href),
+    urls: files.map(mediaUrl),
     dims,
     renderSize
   }
@@ -1127,7 +1174,7 @@ async function cutFor (file, size, fitMode, cut) {
   let filled = 0
   for (let i = 0; i < mask.length; i++) filled += mask[i]
   if (filled / mask.length > 0.97) {
-    throw new Error('A contour cut needs the artwork on plain white, but this variant fills the whole frame. ' +
+    throw new Error('A contour cut needs the artwork on a plain background, but this variant fills the whole frame. ' +
       'Choose a shape cut, or set Cut line to Contour before generating so the brief asks for a white background.')
   }
 
@@ -1166,24 +1213,59 @@ handle('cut:preview', async ({ file, size, fitMode, cut }) => {
     count: layout.count,
     cols: layout.cols,
     rows: layout.rows,
-    sheet: geometry.sheet === 'single' ? null : sheetPreview(layout, geometry)
+    sheet: geometry.sheet === 'single' ? null : sheetPreview(layout, geometry, rect)
   }
 })
 
 // Whole-sheet thumbnail data: cell boxes, marks and the header strip, in SVG coordinates.
-function sheetPreview (layout, geometry) {
+function sheetPreview (layout, geometry, rect) {
   const H = layout.pageH
   const marks = layout.marks.map((m) => `M${m.x.toFixed(2)} ${(H - m.y - m.h).toFixed(2)}h${m.w.toFixed(2)}v${m.h.toFixed(2)}h${(-m.w).toFixed(2)}z`).join('')
+  // Designs laid out one by one: each shows its own crop of the image and its
+  // own cut, already in page coordinates (SVG, y down).
+  const designs = layout.placements
+    ? layout.placements.map((p) => {
+      const d = placedDesign(layout, geometry, p)
+      const e = geometry.bleedPt * d.scale
+      const box = d.part.box
+      const clipY = box.y * d.scale + d.dy - e
+      const clipH = box.h * d.scale + 2 * e
+      const imgY = rect.y * d.scale + d.dy
+      const imgH = rect.height * d.scale
+      return {
+        clip: { x: box.x * d.scale + d.dx - e, y: H - clipY - clipH, w: box.w * d.scale + 2 * e, h: clipH },
+        image: { x: rect.x * d.scale + d.dx, y: H - imgY - imgH, w: rect.width * d.scale, h: imgH },
+        d: pathToSvg(d.path, H)
+      }
+    })
+    : null
   return {
+    designs,
+    scale: layout.scale ?? 1,
     pageW: layout.pageW,
     pageH: H,
     cellW: layout.cellW,
     cellH: layout.cellH,
-    cells: layout.cells.map((c) => ({ x: c.x, y: H - c.y - layout.cellH })),
+    cells: (layout.cells || []).map((c) => ({ x: c.x, y: H - c.y - layout.cellH })),
     marks,
     pattern: layout.pattern,
     header: layout.header ? { x: layout.header.x, y: H - layout.header.y - layout.header.h, w: layout.header.w, h: layout.header.h } : null,
     headerMissing: Boolean(geometry.headerWanted && !geometry.header)
+  }
+}
+
+// The AI upscale step shared by Export and Print, cancellable from the screen.
+async function upscaleForOutput (file, size, fitMode) {
+  const job = beginJob('upscale')
+  let result
+  try {
+    result = await upscaledFor(file, size, fitMode, job)
+  } finally {
+    endJob(job)
+  }
+  return {
+    file: result.file,
+    upscaled: result.file !== file ? { dpi: result.plan.reachedDpi, from: result.plan.dpi } : null
   }
 }
 
@@ -1206,17 +1288,7 @@ handle('export:save', async ({ file, size, fitMode, format, colour, watermark, u
   }
 
   let upscaled = null
-  if (upscale) {
-    const job = beginJob('upscale')
-    let result
-    try {
-      result = await upscaledFor(file, size, fitMode, job)
-    } finally {
-      endJob(job)
-    }
-    if (result.file !== file) upscaled = { dpi: result.plan.reachedDpi, from: result.plan.dpi }
-    file = result.file
-  }
+  if (upscale) ({ file, upscaled } = await upscaleForOutput(file, size, fitMode))
 
   // The name has to carry colour space and watermark, or a proof and a
   // press-ready file collide and one silently replaces the other.
@@ -1275,6 +1347,103 @@ handle('export:save', async ({ file, size, fitMode, format, colour, watermark, u
   }
 })
 
+// ---------------------------------------------------------------------------
+// Print. The same PDF Export would make, built in memory and sent through the
+// system print dialog at its true page size. Two differences: always RGB
+// (office and inkjet drivers expect RGB and do their own separation), and no
+// CutContour stroke, which a cutter's RIP hides but an ordinary printer would
+// lay down as a magenta line around every sticker. Marks and header stay: the
+// cutter reads the marks off the printed sheet.
+//
+// Chromium's own PDF viewer renders the page in a hidden window, so print
+// and export share one drawing path; nothing is written to disk.
+// ---------------------------------------------------------------------------
+
+// Token → PDF bytes, served once to the print window at app://print/<token>.pdf.
+const printDocs = new Map()
+let printing = false
+
+// The viewer loads the document after the page itself has loaded; printing
+// before then sends a blank sheet. The viewer element's load state ('loading',
+// 'success', 'failed') says when it is ready. It is a Chromium internal, so if
+// it is ever renamed the wait falls back to a fixed settle time instead of
+// refusing to print.
+async function pdfViewerReady (win, timeoutMs = 20000) {
+  const started = Date.now()
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  while (Date.now() - started < timeoutMs) {
+    if (win.isDestroyed()) throw new Error('The print window closed before the page loaded.')
+    const viewer = win.webContents.mainFrame.framesInSubtree.find((f) => f.url.startsWith('chrome-extension://'))
+    if (viewer) {
+      let state = 'waiting'
+      try {
+        state = await viewer.executeJavaScript(`(() => {
+          const v = document.querySelector('pdf-viewer')
+          if (v && typeof v.loadState_ === 'string') return v.loadState_
+          return document.readyState === 'complete' ? 'unknown' : 'waiting'
+        })()`)
+      } catch { /* frame still settling */ }
+      if (state === 'success') return
+      if (state === 'failed') throw new Error('The print preview could not open the page. Export the PDF and print it from there.')
+      if (state === 'unknown' && Date.now() - started > 3000) {
+        await pause(2500)
+        return
+      }
+    }
+    await pause(100)
+  }
+  throw new Error('The page did not finish loading for print. Try again, or Export the PDF and print it from there.')
+}
+
+async function printPdf (bytes, wPt, hPt) {
+  const token = crypto.randomBytes(16).toString('hex')
+  printDocs.set(token, bytes)
+  const win = new BrowserWindow({
+    show: false,
+    parent: mainWindow || undefined,
+    webPreferences: { plugins: true, contextIsolation: true, nodeIntegration: false, sandbox: true }
+  })
+  try {
+    await win.loadURL(`app://print/${token}.pdf`)
+    await pdfViewerReady(win)
+    const { pageSize, landscape } = printPageSetup(wPt, hPt)
+    return await new Promise((resolve, reject) => {
+      win.webContents.print({
+        silent: false,
+        printBackground: true,
+        margins: { marginType: 'none' },
+        scaleFactor: 100,
+        pageSize,
+        landscape
+      }, (ok, reason) => {
+        if (ok) resolve({ printed: true })
+        else if (isPrintCancel(reason)) resolve({ printed: false })
+        else reject(new Error(`The printer refused the job: ${reason || 'no reason given'}.`))
+      })
+    })
+  } finally {
+    printDocs.delete(token)
+    if (!win.isDestroyed()) win.destroy()
+  }
+}
+
+handle('print:job', async ({ file, size, fitMode, watermark, upscale, cut }) => {
+  assertAllowed(licence, featuresForExport({ cut, upscale }))
+  if (printing) throw new Error('A print is already open. Finish or cancel it first.')
+  printing = true
+  try {
+    file = await trustedVariant(file)
+    const cutGeometry = await cutFor(file, size, fitMode, cut)
+    if (upscale) ({ file } = await upscaleForOutput(file, size, fitMode))
+    const bytes = await buildPdf(await fs.readFile(file), size, fitMode, watermark, 'rgb', cutGeometry, { cutLine: false })
+    const page = cutGeometry ? stickerLayout(size, cutGeometry) : null
+    const { wPt, hPt } = page ? { wPt: page.pageW, hPt: page.pageH } : sizeToPoints(size)
+    return await printPdf(bytes, wPt, hPt)
+  } finally {
+    printing = false
+  }
+})
+
 // Stops the running job of that kind. Already-saved images stay on disk.
 handle('job:cancel', async ({ kind }) => {
   const job = activeJobs.get(kind)
@@ -1284,7 +1453,107 @@ handle('job:cancel', async ({ kind }) => {
   return true
 })
 
+// A plain-text summary for support, copied to the clipboard here so the
+// renderer needs no clipboard access. Holds the licence id but not the email:
+// the id is enough to find the buyer, and the text gets pasted into chats.
+async function diagnosticsText () {
+  const config = await readConfig()
+  const found = await findCodex(config.codexPath)
+  const login = found ? await codexStatus(found.bin) : null
+  const lines = [
+    `Printshop ${app.getVersion()}${app.isPackaged ? '' : ' (development)'}`,
+    `${{ darwin: 'macOS', win32: 'Windows' }[process.platform] || process.platform} ${process.getSystemVersion()} · ${process.arch}`,
+    `Electron ${process.versions.electron}`,
+    `Licence: ${licence ? `${licence.tierLabel} · id ${licence.id}` : 'not activated'}`,
+    `Codex: ${found ? `${found.version} (${found.check.status}, tested ${CODEX_TESTED}) · ${login.loggedIn ? 'signed in' : 'not signed in'}` : 'not found'}`,
+    `AI upscaler: ${(await findUpscaler()) ? 'installed' : 'missing'}`,
+    `Last error: ${lastError ? `${lastError.at.toISOString()} · ${lastError.channel} · ${lastError.message}` : 'none this session'}`
+  ]
+  return lines.join('\n')
+}
+
+handle('diagnostics:copy', async () => {
+  const text = await diagnosticsText()
+  clipboard.writeText(text)
+  return text
+})
+
+// Fixed destination, like licence:buy: the renderer picks bug or request,
+// never the URL or the text. The diagnostics go with it so the first reply
+// can be a fix instead of a question.
+handle('support:report', async ({ kind } = {}) => {
+  const text = supportMessage(kind === 'request' ? 'request' : 'bug', await diagnosticsText())
+  await shell.openExternal(`${WHATSAPP}?text=${encodeURIComponent(text)}`)
+  return true
+})
+
+// ---------------------------------------------------------------------------
+// New-version notice. Asks GitHub once per launch for the latest release; the
+// request carries no licence, email or usage, only what any browser sends.
+// Unsigned Mac builds cannot update themselves, so this points at the
+// download page rather than installing anything. Off in Settings → Licence.
+// ---------------------------------------------------------------------------
+
+const RELEASES_API = 'https://api.github.com/repos/MohamadFazuan/printshop/releases/latest'
+const RELEASES_PAGE = 'https://github.com/MohamadFazuan/printshop/releases/latest'
+
+// manual: pressed in Settings. It runs even with the automatic check off, and
+// says when GitHub could not be reached instead of staying quiet.
+handle('update:check', async ({ manual = false } = {}) => {
+  const config = await readConfig()
+  if (config.checkUpdates === false && !manual) return { available: false, disabled: true, current: app.getVersion() }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 10000)
+  try {
+    const response = await net.fetch(RELEASES_API, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Printshop' },
+      signal: controller.signal
+    })
+    if (!response.ok) return { available: false, current: app.getVersion(), unreachable: true }
+    const release = await response.json()
+    const tag = String(release.tag_name || '')
+    if (!isNewerVersion(tag, app.getVersion())) return { available: false, current: app.getVersion() }
+    const version = tag.replace(/^v/, '')
+    await notifyUpdate(version)
+    return { available: true, version, current: app.getVersion(), highlights: releaseHighlights(release.body) }
+  } catch {
+    // Offline is normal for a shop; the automatic check says nothing.
+    return { available: false, current: app.getVersion(), unreachable: true }
+  } finally {
+    clearTimeout(timer)
+  }
+})
+
+// A system notification, once per version, and only when Printshop is not the
+// window in front: in front, the banner already says it. A shop leaves the app
+// open all day behind other windows, which is when the banner goes unseen.
+async function notifyUpdate (version) {
+  if (!Notification.isSupported()) return
+  if (!mainWindow || mainWindow.isDestroyed() || (mainWindow.isFocused() && mainWindow.isVisible())) return
+  const config = await readConfig()
+  if (config.notifiedVersion === version) return
+  await writeConfig({ ...config, notifiedVersion: version })
+  const note = new Notification({
+    title: `Printshop ${version} is out`,
+    body: 'Open Printshop to see what changed and download it.'
+  })
+  note.on('click', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.show()
+    mainWindow.focus()
+  })
+  note.show()
+}
+
+// Fixed destination, like licence:buy: the renderer never supplies the URL.
+handle('update:open', async () => {
+  await shell.openExternal(RELEASES_PAGE)
+  return true
+})
+
 handle('licence:get', async () => licenceInfo())
+handle('licence:problem', async () => (licence ? null : savedLicenceProblem))
 
 handle('licence:set', async ({ key }) => {
   const next = verifyLicence(key)
@@ -1292,6 +1561,7 @@ handle('licence:set', async ({ key }) => {
   await fs.mkdir(path.dirname(licencePath()), { recursive: true })
   await fs.writeFile(licencePath(), next.key + '\n', 'utf8')
   licence = next
+  savedLicenceProblem = null
   return licenceInfo()
 })
 
@@ -1316,6 +1586,73 @@ handle('shell:reveal', async ({ target }) => {
 })
 
 // ---------------------------------------------------------------------------
+// app:// protocol. The page and every image it shows come through here, not
+// file://, so the renderer can reach nothing on disk it was not handed:
+//   app://renderer/<file>  the UI, read from src/renderer (inside app.asar)
+//   app://media/<path>     a variant from a job this session, or a reference
+//                          image the shop picked, dropped or pasted
+// With file:// unused, the grantFileProtocolExtraPrivileges fuse is off.
+// ---------------------------------------------------------------------------
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true } }
+])
+
+const RENDERER_DIR = path.join(__dirname, 'renderer')
+// Real paths of reference images described to the renderer this session.
+const mediaFiles = new Set()
+
+const mediaUrl = (file) => `app://media/${encodeURIComponent(file)}`
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml'
+}
+
+const refuse = (status) => new Response(null, { status })
+
+async function serveApp (request) {
+  const url = new URL(request.url)
+  let asked
+  try {
+    asked = decodeURIComponent(url.pathname)
+  } catch {
+    return refuse(400)
+  }
+  let file
+  if (url.host === 'renderer') {
+    file = path.join(RENDERER_DIR, path.normalize(asked))
+    if (!isInside(RENDERER_DIR, file) || file === RENDERER_DIR) return refuse(404)
+  } else if (url.host === 'print') {
+    const bytes = printDocs.get(asked.replace(/^\/|\.pdf$/g, ''))
+    if (!bytes) return refuse(404)
+    return new Response(bytes, { headers: { 'content-type': 'application/pdf' } })
+  } else if (url.host === 'media') {
+    try {
+      file = await fs.realpath(asked.slice(1))
+    } catch {
+      return refuse(404)
+    }
+    if (!mediaFiles.has(file) && !isJobVariant(jobDirs, file)) return refuse(403)
+  } else {
+    return refuse(404)
+  }
+  try {
+    const body = await fs.readFile(file)
+    return new Response(body, { headers: { 'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' } })
+  } catch {
+    return refuse(404)
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Window
 // ---------------------------------------------------------------------------
 
@@ -1334,7 +1671,7 @@ function createWindow () {
       sandbox: true
     }
   })
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'))
+  win.loadURL('app://renderer/index.html')
 }
 
 // The app is one local page with no links. Any attempt to navigate away, open
@@ -1347,6 +1684,7 @@ app.on('web-contents-created', (_event, contents) => {
 })
 
 app.whenReady().then(async () => {
+  protocol.handle('app', serveApp)
   await loadLicence()
   createWindow()
   prunePastedReferences()

@@ -1,0 +1,24 @@
+name: Request
+description: Something a shop wants Printshop to do
+labels: [request]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository is public. Paste the licence id only — never a customer's name, phone number or email.
+  - type: textarea
+    id: ask
+    attributes:
+      label: What they asked for
+      description: In the shop's own words, plus the job they were trying to do.
+    validations:
+      required: true
+  - type: input
+    id: who
+    attributes:
+      label: Licence id(s) asking
+      description: Several shops asking for the same thing is the strongest signal.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes

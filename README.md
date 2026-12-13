@@ -22,11 +22,13 @@ Grab the installer for your machine from the [Releases page](https://github.com/
 
 Both builds are **unsigned**, so the OS will object once. 🛡️
 
-**macOS** — first launch is refused:
+**macOS** — the first launch is refused with *"Apple could not verify Printshop is free of malware"* (or *"unidentified developer"* on older macOS). Once only:
 
-> "Printshop" cannot be opened because it is from an unidentified developer.
+1. Click **Done** (not *Move to Bin*).
+2. Open **System Settings → Privacy & Security** and scroll to the bottom.
+3. Next to *"Printshop" was blocked*, click **Open Anyway**, then enter your Mac password.
 
-Right-click the app in Applications → **Open** → **Open**. Once only. If macOS instead calls it *damaged*:
+Right-click → **Open** no longer gets past this on macOS 15 Sequoia and later; **Open Anyway** works on every version. If macOS instead calls the app *damaged*, run this once in Terminal:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Printshop.app
@@ -52,7 +54,7 @@ Three things must be true on the machine:
 
 | Tier | Price | Unlocks |
 |---|---|---|
-| Basic | RM 20 once | Generate, image references, all 65 sizes, PDF / PNG / JPEG in RGB, watermark |
+| Basic | RM 20 once | Generate, image references, all sizes, PDF / PNG / JPEG in RGB, watermark |
 | Pro | RM 50 once (RM 30 from Basic) | Basic plus cut lines, sticker sheets (marks, header), AI upscale, CMYK and TIFF |
 | Custom | Quote | Same as Pro, several computers |
 
@@ -108,17 +110,18 @@ Two things the app does about that, both learned the hard way:
 |---|---|
 | ✍️ **Prompt** | What to draw. Plain description works; art-direction language works better. |
 | 🖼️ **Reference images** | Optional, up to 4. Attach, drag onto the form, or paste (⌘V / Ctrl+V — a screenshot works) PNG, JPEG or WebP images, and the artwork takes its subject, style, colour and composition from them. Your page's shape still wins over the references'. |
-| 📏 **Size** | 65 presets — ISO A0–A7, ISO B0–B5, US, photo, cards, stationery, stickers & labels, large format, signage, apparel & merch, square — or **Custom** in `mm / cm / in / ft / px`. |
+| 📏 **Size** | 17 everyday sizes — paper (A6–A3, DL, business card, 4R photo), stickers, posters and banners — or **Custom** in `mm / cm / in / ft / px`. |
 | 🔄 **Landscape** | Swaps width and height. |
 | 🔢 **DPI** | Converts `px` custom sizes and drives the resolution readout. 300 is the print default. |
 | 🎲 **Variants** | How many images to generate at once, 1–4. Each is a separate render, so each takes its own time. |
 | 🖇️ **Fit** | *Fill page* crops the overflow; *Fit with margin* keeps the whole image and leaves white. |
-| ✂️ **Cut line** | For stickers (mirrorkote, vinyl, any die- or kiss-cut stock). *Contour* tells Codex to draw the design on plain white, then traces its outline with a 1, 2 or 3 mm white border. If the art runs to the edge it is shrunk until that border fits. *Rectangle*, *Rounded rectangle* and *Circle / oval* cut on the trim, with 2 mm of bleed. The cut is a 0.25 pt stroke in a spot colour named `CutContour`, the name VersaWorks, Mimaki, Summa, Graphtec Cutting Master and Flexi look for. A preview shows the line on the selected variant before you export. PDF only. |
+| ✂️ **Cut line** | For stickers (mirrorkote, vinyl, any die- or kiss-cut stock). *Contour* tells Codex to draw the design on plain white, then traces its outline with a 1, 2 or 3 mm border. A plain cream or tinted background works too, and when one image holds several designs (a generated sticker sheet) each gets its own cut. On an A4, A3 or A3+ sheet those designs are sorted into rows, in reading order, inside the cutting marks and header — at the size they were drawn, or all shrunk alike if that is the only way they fit. If the art runs to the edge it is shrunk until that border fits. *Rectangle*, *Rounded rectangle* and *Circle / oval* cut on the trim, with 2 mm of bleed. The cut is a 0.25 pt stroke in a spot colour named `CutContour`, the name VersaWorks, Mimaki, Summa, Graphtec Cutting Master and Flexi look for. A preview shows the line on the selected variant before you export. PDF only. |
 | 🗂️ **Layout** | With a cut line: *Single sticker*, or an *A4*, *A3* or *A3+* sheet tiled with as many as fit, with 4 mm gaps. The sheet turns landscape when that fits more. |
 | ➕ **On the sheet** | *Cutting marks* (on by default): four marks drawn exactly as the Teneth CutterPro CorelDRAW plugin draws them: filled 1 mm bars in C5 M7 Y9 K100, an L at each bottom corner and a 20 mm bar with an inward 5 mm tick on each side, its top 230 mm minus the edge distance up from the bottom of the sheet; 20 mm arms, outer edge 10 mm from the paper edge by default — set *mm from edge* (3–40 mm) to match your cutter; the stickers move with the marks, so the count on the sheet updates. Stickers keep 5 mm clear of them. *Pattern* (round and oval cuts): *Grid*, or *Staggered* — every other row shifted half a sticker and nested in, as on die-cut round sheets, which often fits more. *Shop header*: across the top margin, set in **Settings → Sticker sheet header** — shop name and tagline, logo, order label, phone and an extra line (address, Instagram), and a QR code drawn as vector. Choose the layout (name left, name right, or name centred), height (10–30 mm), name and contact size (%), text colour (pure black stays K-only; the QR is always black) and font: Helvetica, Times, Courier, or your own .ttf/.otf file, which is what Chinese, Tamil or Jawi text needs. **Test print header** opens a blank sheet with the marks and header, using what is typed, before you save. |
 | 🔍 **Resolution** | *AI upscale* (default) runs Real-ESRGAN on your graphics chip to add real detail until the page reaches the DPI its size wants — A4 goes from ~128 to 300 DPI. Capped at 4×, so a big banner improves but may still fall short. A few minutes the first time per variant and size; repeat exports reuse it. *Original* exports the render as it came. |
 | 💾 **Format** | PDF, PNG, JPEG or TIFF. Raster exports are rendered at the page size for your DPI — A4 at 300 gives 2480 × 3508. |
 | 🎨 **Colour** | RGB or CMYK. CMYK needs a profile (below) and is unavailable for PNG. |
+| 🖨️ **Print…** | Sends the selected variant straight to a printer through the system print dialog, at its true page size, with the layout, cutting marks, shop header and watermark chosen above. Always RGB, and the CutContour line is left off the paper (a cutter's RIP hides it; an office or inkjet printer would print it as a magenta ring). Print at 100% — *fit to page* moves the marks and the cutter will miss them. Nothing is saved; Export for the file. |
 | 💧 **Watermark** | Off / On plus the text. Tiled diagonally across the whole page — harder to crop off than a corner mark. Vector text in PDFs, composited into raster exports. |
 
 Clicking a variant selects it for export. To inspect one properly, hit **⤢** on the tile or double-click it — that opens the full image with its pixel dimensions and filename. Arrow keys move between variants, `Esc` or a click on the backdrop closes. Zooming never changes the selection. 👀
@@ -189,9 +192,15 @@ Issue licence keys (bank transfer, by hand). The script is not shipped in the ap
 node scripts/licence.js keygen     # once: private key to ~/.printshop-licensing/, prints PUBLIC_KEY for src/licence.js
 node scripts/licence.js issue --email buyer@example.com --tier pro --name "Kedai Cetak"   # basic | pro | custom [--machines n]
 node scripts/licence.js verify PS1.…
+node scripts/licence.js list          # every key issued, from ~/.printshop-licensing/issued.csv
+node scripts/licence.js revoke <id>   # marks it revoked and prints the line for REVOKED_IDS
 ```
 
-Back up `~/.printshop-licensing/licence-private.pem`. Lose it and every key has to be reissued with a new app build.
+Every issued key is logged to `~/.printshop-licensing/issued.csv` (id, date, tier, email, name). To cancel a refunded or leaked key, run `revoke`, add the printed id to `REVOKED_IDS` in `src/licence.js` and release: the key stops working on each computer once it runs that release, and the licence screen says it was withdrawn.
+
+Back up `~/.printshop-licensing/` (the private key and the register) to a password manager and one offline copy. Lose the private key and every key has to be reissued with a new app build.
+
+**Codex version.** `CODEX_TESTED` in `src/core.js` is the oldest Codex every job type was run against. Older versions get a warning with the update command; newer ones are only noted in Copy diagnostics. Raise it after testing a new Codex release.
 
 Build an installer locally:
 
@@ -224,9 +233,11 @@ node build/make-icon.js
 src/core.js              units, presets, aspect maths, the Codex brief,
                          PDF geometry — pure, no Electron, fully tested
 src/cutline.js           cut lines: contour trace, shapes, sheet tiling — pure, tested
-src/main.js              Codex process, file writes, IPC — all privileged code
+src/main.js              Codex process, file writes, IPC, app:// protocol — all privileged code
+src/guard.js             checks on paths the renderer sends — pure, tested
+src/licence.js           offline licence keys, tiers, revocation list
 src/preload.js           the entire renderer↔main surface
-src/renderer/            UI; no filesystem, no network
+src/renderer/            UI, served over app://; no filesystem, no network
 test/verify.js           exercises src/core.js directly
 build/make-icon.js       generates build/icon.png with no image dependency
 ```
@@ -237,4 +248,4 @@ Sizes live in one table in `src/core.js`, declared in their native unit — **ad
 
 ## 🚧 Limits
 
-No crop marks, no registration marks except the optional cutting marks on sticker sheets, and no bleed except on sticker cuts, no multi-page documents, no job history browser, no auto-update. Resolution starts at what the image model spends (~1.5 MP); AI upscale lifts that up to 4×, which covers paper sizes but leaves large-format work a starting point rather than a finished file. Generated artwork is subject to OpenAI's usage policies; a rejected prompt surfaces their message verbatim.
+No crop marks, no registration marks except the optional cutting marks on sticker sheets, and no bleed except on sticker cuts, no multi-page documents, no job history browser, no auto-update (the app checks at start and every 6 hours, shows a banner, a dot on Settings and — when it is behind other windows — a system notification, and links to the download; installing stays manual until builds are signed). Resolution starts at what the image model spends (~1.5 MP); AI upscale lifts that up to 4×, which covers paper sizes but leaves large-format work a starting point rather than a finished file. Generated artwork is subject to OpenAI's usage policies; a rejected prompt surfaces their message verbatim.

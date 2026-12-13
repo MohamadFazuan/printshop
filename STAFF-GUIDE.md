@@ -6,9 +6,12 @@ Type what you want, pick the paper size, get a print file.
 
 ## First time only
 
-1. Install the app (right-click → **Open** the first time on Mac; on Windows click **More info → Run anyway**).
-2. Open **Settings** → check it says **Signed in**. If not, press **Sign in to Codex** and finish in the browser that opens.
-3. If your press uses a colour profile, press **Profile…** and pick the `.icc` file.
+1. Install the app. The first time only:
+   - **Mac:** if it says Apple *could not verify* Printshop, click **Done**, then **System Settings → Privacy & Security** → scroll down → **Open Anyway**, and enter the Mac password.
+   - **Windows:** if it says *Windows protected your PC*, click **More info → Run anyway**.
+2. Paste the licence key you received on WhatsApp.
+3. Open **Settings** → check it says **Signed in**. If not, press **Sign in to Codex** and finish in the browser that opens.
+4. If your press uses a colour profile, press **Profile…** and pick the `.icc` file.
 
 If Settings says *Codex CLI not found*, stop — the machine is not set up. Tell whoever installed it.
 
@@ -36,6 +39,19 @@ Then set:
 - **Watermark** — On for a customer proof, Off for the real file. Type whatever you want in it.
 
 Press **Export**, then **Open folder**.
+
+### A sheet of different stickers
+
+New here? Before the first picture, the right side shows four steps and two example buttons. **Sticker sheet** fills in everything below for you.
+
+
+1. Write the prompt as a sheet, e.g. *"sticker sheet of 6 spice stickers, each with its name, die-cut white border"*, Size **A4**.
+2. Pick the picture you like.
+3. **Cut line** → **Contour (die-cut)**. **Layout** → **A4 sheet** (or A3). Tick **Cutting marks**.
+4. The preview shows every sticker sorted in rows inside the marks, each with its own pink cut line. The line under it says if they had to shrink to fit — choose A3 to keep them full size.
+5. **Export** for the cutter, or **Print…** to print it here.
+
+To print it here instead, press **Print…**. It prints exactly what Export would make — sheet, cutting marks, header — without the pink cut line. In the print dialog keep the scale at **100%** (not *fit to page*), or the cutter will not find the marks. Check the first sheet with a ruler: the corner marks are 20 mm long.
 
 Everything lands in one folder per job — every picture you generated plus your export. Nothing is ever deleted, and a proof can never overwrite the real file: the filename says which is which.
 
