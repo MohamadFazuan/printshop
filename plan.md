@@ -71,4 +71,4 @@ Done as: session allowlist of job folders (`jobDirs` in `src/main.js`, checks in
 
 - [x] Commit or discard the uncommitted changes in `site/index.html`, `src/renderer/app.js`, `src/renderer/index.html`, `src/renderer/style.css` before tagging.
 - [ ] Never surface verbatim error text (which contains local paths) to any future remote service.
-- [ ] Bump version (done: 1.2.0 in `package.json`), tag `v1.2.0`, and let CI attach the installers. Then point the site's static download links at 1.2.0.
+- [x] Bump version (1.2.0 in `package.json`), tag `v1.2.0`, and let CI attach the installers; site download links and footer point at 1.2.0 (2026-12-14).
