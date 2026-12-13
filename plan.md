@@ -67,6 +67,14 @@ Done as: session allowlist of job folders (`jobDirs` in `src/main.js`, checks in
 - [x] Image loading: shimmer in the picture's shape until decoded, then fade; live tiles during generation fill as each PNG settles (size unchanged over two polls); lightbox spinner; reduced motion respected.
 - [x] Update notice: recheck every 6 h, dot on Settings, Settings → Updates with Check now (works with auto-check off, reports offline), system notification once per version when the window is not in front.
 
+## Phase 6 — Loophole pass after 1.2.0 (2026-12-14), ships in 1.2.1
+
+- [x] Sizes: only finite numbers and a known unit pass; longest side capped at 50 m (typo guard).
+- [x] Raster export capped at 1,000 MP with advice (lower DPI or PDF); every preset still exports at 300 DPI (largest, 4 × 10 ft banner, ≈518 MP).
+- [x] Print of a single sticker: page is the sticker's own size, bleed trimmed (was 4 mm larger, so office printers shrank it). Done by shifting the content, not by an offset page box, which PDFKit and Chromium both misplace.
+- [x] Sorted-sheet preview no longer shows the single-sticker "artwork shrunk" note.
+- [ ] Tag `v1.2.1` once the real-paper test passes.
+
 ## Housekeeping
 
 - [x] Commit or discard the uncommitted changes in `site/index.html`, `src/renderer/app.js`, `src/renderer/index.html`, `src/renderer/style.css` before tagging.

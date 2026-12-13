@@ -26,7 +26,7 @@ const UNITS = ['mm', 'cm', 'in', 'ft', 'px']
 
 function toPoints (value, unit, dpi) {
   if (unit === 'px') return (value * 72) / dpi
-  if (!(unit in PT_PER_UNIT)) throw new Error(`Unknown unit: ${unit}`)
+  if (!Object.hasOwn(PT_PER_UNIT, unit)) throw new Error(`Unknown unit: ${unit}`)
   return value * PT_PER_UNIT[unit]
 }
 
@@ -303,11 +303,19 @@ function pngSize (buffer) {
   return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) }
 }
 
+// The largest side any job may have: 50 m, past every banner and backdrop a
+// shop prints. Anything beyond is a typo, and taken literally it would ask
+// for a page or a pixel canvas no computer here can hold.
+const MAX_SIDE_PT = 50000 * 2.834645669
+const MAX_SIDE_LABEL = '50 m'
+
 function sizeToPoints (size) {
   const dpi = Number(size.dpi) || 300
+  if (!Number.isFinite(dpi) || dpi <= 0) throw new Error('DPI must be a number greater than zero.')
   const w = toPoints(Number(size.w), size.unit, dpi)
   const h = toPoints(Number(size.h), size.unit, dpi)
-  if (!(w > 0) || !(h > 0)) throw new Error('Size must be greater than zero.')
+  if (!Number.isFinite(w) || !Number.isFinite(h) || !(w > 0) || !(h > 0)) throw new Error('Size must be a number greater than zero.')
+  if (w > MAX_SIDE_PT || h > MAX_SIDE_PT) throw new Error(`That size is too large: the longest side can be at most ${MAX_SIDE_LABEL}.`)
   return size.landscape ? { wPt: h, hPt: w } : { wPt: w, hPt: h }
 }
 
@@ -734,15 +742,22 @@ function pathOperators (path, dx, dy) {
 
 const CUT_LINE_WIDTH_PT = 0.25
 
-async function buildStickerPdf (imageBytes, size, fitMode, watermark, colour, cut, { cutLine = true } = {}) {
+async function buildStickerPdf (imageBytes, size, fitMode, watermark, colour, cut, { cutLine = true, trimToSize = false } = {}) {
   const layout = stickerLayout(size, cut)
   const { wPt, hPt, cellW, cellH } = layout
   const b = cut.bleedPt
 
   const pdf = await PDFDocument.create()
   const image = await embedImage(pdf, imageBytes)
-  const page = pdf.addPage([layout.pageW, layout.pageH])
-  if (layout.count === 1) {
+  // An office printer has no use for the bleed and would shrink the page to
+  // fit its paper, so a single sticker prints on a page of its own size, the
+  // drawing moved down and left by the bleed. A page box that starts past
+  // zero would do the same on paper, but PDF viewers place it unreliably.
+  const trimmed = trimToSize && layout.count === 1 && !layout.placements
+  const page = pdf.addPage(trimmed ? [wPt, hPt] : [layout.pageW, layout.pageH])
+  if (trimmed) {
+    page.translateContent(-b, -b)
+  } else if (layout.count === 1) {
     // Lets imposition software find the finished size without guessing.
     page.setBleedBox(0, 0, cellW, cellH)
     page.setTrimBox(b, b, wPt, hPt)
@@ -849,12 +864,22 @@ function today (date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
+// Largest raster export: 1,000 MP. The biggest preset, a 4 × 10 ft banner at
+// 300 DPI, is about 520 MP (some 1.5 GB of pixels in memory), so every preset
+// still exports at the default DPI. Past the cap is a typo, and the export
+// would stall or crash the app, so it is refused with what to change.
+const MAX_RASTER_PIXELS = 1000e6
+
 // Pixel canvas for a page at a given DPI — what raster exports are sized to.
 function pixelCanvas (wPt, hPt, dpi) {
-  return {
-    width: Math.max(1, Math.round((wPt / 72) * dpi)),
-    height: Math.max(1, Math.round((hPt / 72) * dpi))
+  const width = Math.max(1, Math.round((wPt / 72) * dpi))
+  const height = Math.max(1, Math.round((hPt / 72) * dpi))
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width * height > MAX_RASTER_PIXELS) {
+    const mp = Math.round((width * height) / 1e6)
+    throw new Error(`At ${Math.round(dpi)} DPI this page is ${Number.isFinite(mp) ? mp.toLocaleString('en') : 'too many'} megapixels, more than a PNG, JPEG or TIFF export can hold here. ` +
+      'Lower the DPI, or export PDF, which carries the image at its own resolution.')
   }
+  return { width, height }
 }
 
 // How far to upscale a render so it reaches the DPI its page size wants.
@@ -902,6 +927,8 @@ module.exports = {
   watermarkTiles,
   watermarkSvg,
   pixelCanvas,
+  MAX_RASTER_PIXELS,
+  MAX_SIDE_PT,
   PT_PER_UNIT,
   UNITS,
   SIZE_PRESETS,

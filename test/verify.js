@@ -1117,6 +1117,46 @@ test('on Windows a Codex binary must live under the user profile or Program File
   await assert.rejects(check('C:\\Users\\Public\\Programs-evil\\codex.exe'), /user folder or Program Files/)
 })
 
+// --- Sizes the renderer cannot be trusted with ------------------------------
+// The size arrives over IPC; a typo or a tampered renderer must get a clear
+// refusal, not a page or a pixel canvas that hangs the app.
+
+test('a size must be a finite number with a known unit', () => {
+  assert.throws(() => sizeToPoints({ w: Infinity, h: 10, unit: 'mm' }), /number greater than zero/)
+  assert.throws(() => sizeToPoints({ w: 'ten', h: 10, unit: 'mm' }), /number greater than zero/)
+  assert.throws(() => sizeToPoints({ w: 10, h: 10, unit: 'constructor' }), /Unknown unit/)
+  assert.throws(() => sizeToPoints({ w: 10, h: 10, unit: 'px', dpi: Infinity }), /DPI/)
+})
+
+test('a size past 50 m on a side is refused as a typo', () => {
+  assert.throws(() => sizeToPoints({ w: 600, h: 4, unit: 'ft' }), /at most 50 m/)
+  assert.doesNotThrow(() => sizeToPoints({ w: 10, h: 4, unit: 'ft' }))
+})
+
+test('every preset still exports as a picture at 300 DPI; a runaway canvas does not', () => {
+  for (const preset of SIZE_PRESETS) {
+    const { wPt, hPt } = sizeToPoints(preset)
+    assert.doesNotThrow(() => pixelCanvas(wPt, hPt, 300), preset.id)
+  }
+  const { wPt, hPt } = sizeToPoints({ w: 40, h: 40, unit: 'ft' })
+  assert.throws(() => pixelCanvas(wPt, hPt, 300), /Lower the DPI, or export PDF/)
+})
+
+test('printing a single sticker trims the bleed so the page is the sticker size', async () => {
+  const image = fs.readFileSync(path.join(__dirname, '..', 'build', 'icon.png'))
+  const size = { w: 210, h: 297, unit: 'mm' }
+  const { wPt, hPt } = sizeToPoints(size)
+  const cut = { kind: 'rounded', sheet: 'single', bleedPt: cutline.BLEED_PT, path: cutline.shapeCutPath('rounded', wPt, hPt) }
+  const forCutter = (await PDFDocument.load(await buildPdf(image, size, 'fill', null, 'rgb', cut))).getPage(0)
+  const forPrinter = (await PDFDocument.load(await buildPdf(image, size, 'fill', null, 'rgb', cut, { cutLine: false, trimToSize: true }))).getPage(0)
+  // The cutter file keeps its 2 mm bleed all round.
+  near(forCutter.getMediaBox().width, wPt + 2 * cutline.BLEED_PT, 0.01)
+  const box = forPrinter.getMediaBox()
+  near(box.width, 210 * cutline.MM, 0.05)
+  near(box.height, 297 * cutline.MM, 0.05)
+  near(forPrinter.getCropBox().width, 210 * cutline.MM, 0.05)
+})
+
 // --- Generated sticker sheets ---------------------------------------------
 // Codex often draws a whole sheet of different stickers in one image. Printed
 // as one A4 "sticker" it cannot fit inside the cutting marks; laid out design

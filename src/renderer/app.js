@@ -185,7 +185,7 @@ async function updateCutPreview () {
   )
   const bits = ['Magenta = cut line', 'dashed = trim edge']
   if (p.pieces > 1 && !p.sheet?.designs) bits.push(`${p.pieces} separate pieces`)
-  if (p.shrunk) bits.push(`artwork shrunk ${p.shrunk}% so the border fits inside the sticker`)
+  if (p.shrunk && !p.sheet?.designs) bits.push(`artwork shrunk ${p.shrunk}% so the border fits inside the sticker`)
   if (cut.sheet !== 'single') {
     const sheet = catalog.sheets.find((s) => s.id === cut.sheet)?.label.replace(' sheet', '')
     if (p.sheet?.designs) {

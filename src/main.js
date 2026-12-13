@@ -1435,8 +1435,9 @@ handle('print:job', async ({ file, size, fitMode, watermark, upscale, cut }) => 
     file = await trustedVariant(file)
     const cutGeometry = await cutFor(file, size, fitMode, cut)
     if (upscale) ({ file } = await upscaleForOutput(file, size, fitMode))
-    const bytes = await buildPdf(await fs.readFile(file), size, fitMode, watermark, 'rgb', cutGeometry, { cutLine: false })
-    const page = cutGeometry ? stickerLayout(size, cutGeometry) : null
+    const bytes = await buildPdf(await fs.readFile(file), size, fitMode, watermark, 'rgb', cutGeometry, { cutLine: false, trimToSize: true })
+    // A sheet prints at the sheet's size; a single sticker at its own, bleed trimmed.
+    const page = cutGeometry && cutGeometry.sheet !== 'single' ? stickerLayout(size, cutGeometry) : null
     const { wPt, hPt } = page ? { wPt: page.pageW, hPt: page.pageH } : sizeToPoints(size)
     return await printPdf(bytes, wPt, hPt)
   } finally {
